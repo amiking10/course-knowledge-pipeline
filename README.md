@@ -4,6 +4,8 @@
 
 **Status:** pre-freeze developer prototype. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
 
+**Working with AI coding agents?** See [agent workflow](docs/AGENT_WORKFLOW.md), [cloud setup](docs/CODEX_CLOUD.md), and `AGENTS.md`. Run `python scripts/verify.py` after installing the dev extras.
+
 ## Start here — Windows, first time
 
 **You need:** Windows 10/11, PowerShell, Git, **64-bit Python 3.11 or 3.12** (with the `py` launcher), internet access for first-time Python dependencies, and access to ChatGPT Projects for the later study step. The first installation may download large AI/Docling model packages. No API key is required for normal use.
