@@ -2,10 +2,13 @@
 
 Create/publish a dedicated environment on ChatGPT desktop or web, then select it from web, mobile or desktop for isolated background coding tasks. This is distinct from remote access to a Windows computer. [Codex Cloud guide](https://help.openai.com/en/articles/20001545-using-codex-cloud).
 
-1. Name it `UNI-VERSE`. Connect `amiking10/course-knowledge-pipeline` with only needed access; choose `main` or the explicitly requested review branch. A task does not share uncommitted changes with another task.
+1. Name it `UNI-VERSE`. Connect `amiking10/course-knowledge-pipeline` with only needed access; choose the ref containing the workflow. Before PR #22 is merged, use `codex/agent-workflow-template` explicitly; after merge use `main` if it contains the verifier. A task does not share uncommitted changes with another task.
 2. Use Linux with Python 3.11 or 3.12. In setup, create a project-local venv and install the same dev dependencies as CI:
 
    ```bash
+   git branch --show-current
+   git rev-parse HEAD
+   test -f scripts/verify.py || { echo 'Select a ref containing the verifier'; exit 1; }
    python3 -m venv .venv
    .venv/bin/python -m pip install -e '.[inspect,retrieval,dev]'
    .venv/bin/python scripts/verify.py --smoke-only

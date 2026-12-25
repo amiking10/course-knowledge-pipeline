@@ -31,11 +31,20 @@ Open **PowerShell** and run:
 cd "$HOME\Documents"
 git clone https://github.com/amiking10/course-knowledge-pipeline.git
 cd course-knowledge-pipeline
-git fetch origin
-git switch --track origin/feature/uni-verse-course-workflow
+git branch --show-current
+git rev-parse HEAD
 ```
 
-If this branch is already checked out (existing users), run `git switch feature/uni-verse-course-workflow` followed by `git pull --ff-only` instead. **Until the freeze release is merged into main, the feature branch is the version documented here.** Do not download only individual `.py` files; clone the complete repository.
+For ordinary use, stay on the intended release ref (normally `main` after the desired changes have merged). If you are **reviewing the agent-workflow PR #22 before merge**, explicitly check out its branch instead:
+
+```powershell
+git fetch origin
+git switch --track origin/codex/agent-workflow-template
+git rev-parse HEAD
+Test-Path .\scripts\verify.py
+```
+
+The final check must print `True` for PR #22. The older `feature/uni-verse-course-workflow` branch does not contain this verifier; do not switch there just because you used it in a previous installation. Existing users should first run `git status --short` and preserve any local changes before switching; if the desired branch already exists locally, use `git switch <branch>` and `git pull --ff-only`. Do not download only individual `.py` files; clone the complete repository.
 
 ### 3. Install UNI-VERSE — one time
 
@@ -131,7 +140,7 @@ course-knowledge-pipeline/
 
 ### 8. Add a lecture or refresh a course
 
-Copy the new PDF into the **same original course folder** and rerun the **same** `run_pipeline.ps1` command. Review the new quality report, then **replace the previous UNI-VERSE-generated files in that ChatGPT Project**; uploads do not synchronize automatically. Re-copy the updated `PROJECT_INSTRUCTIONS.md` if needed. Keep different courses in different Projects and input folders.
+Copy the new PDF into the **same original course folder** and rerun the **same** `run_pipeline.ps1` command. Review the new quality report, then **replace the previous UNI-VERSE-generated files in that ChatGPT Project**; uploads do not synchronize automatically. Remove the previous generated source files (not unrelated sources), then upload the refreshed package. Choosing “Upload anyway” for a same-name file adds a duplicate rather than replacing its previous version. Re-copy the updated `PROJECT_INSTRUCTIONS.md` if needed. Keep different courses in different Projects and input folders.
 
 ## Quick checks and common problems
 
