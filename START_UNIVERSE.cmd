@@ -2,6 +2,13 @@
 setlocal
 pushd "%~dp0" || exit /b 1
 rem Prefer the existing installation, then the official Windows Python launcher.
+if exist "runtime\pythonw.exe" (
+  "runtime\python.exe" -I -c "import tkinter, sqlite3" >nul 2>&1
+  if not errorlevel 1 (
+    start "" "runtime\pythonw.exe" -I -X utf8 "scripts\desktop.py"
+    goto done
+  )
+)
 if exist ".venv\Scripts\pythonw.exe" (
   ".venv\Scripts\python.exe" -I -c "import sys,tkinter;assert sys.version_info[:2] in [(3,11),(3,12)] and sys.maxsize>2**32" >nul 2>&1
   if not errorlevel 1 (

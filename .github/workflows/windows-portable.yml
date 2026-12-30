@@ -1,0 +1,72 @@
+name: Portable Windows desktop
+on:
+  push:
+    branches: [main, feature/course-study-20261230]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/package_windows.py
+      - name: Test Hebrew OCR on a synthetic scan
+        shell: pwsh
+        run: |
+          $env:UNI_OCR_MODELS = Join-Path $env:RUNNER_TEMP 'ocr-models'
+          $env:UNI_OCR_FONT = Join-Path $env:SYSTEMROOT 'Fonts/arial.ttf'
+          python -m pip install -e . "PyMuPDF==1.26.6" pytest
+          if ($LASTEXITCODE) { throw 'OCR test setup failed' }
+          python -c "import os; from pathlib import Path; from course_pipeline.local_ocr import models; models(Path(os.environ['UNI_OCR_MODELS']), download=True)"
+          if ($LASTEXITCODE) { throw 'Could not verify OCR models' }
+          python -m pytest -q tests/test_local_ocr.py
+      - name: Check both Project layouts on a fresh demonstration course
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8 = '1'
+          $env:DEMO = Join-Path $env:RUNNER_TEMP 'קורס בדיקה'
+          New-Item -ItemType Directory -Path $env:DEMO
+          python -m venv .venv --system-site-packages
+          if ($LASTEXITCODE) { throw 'Demo environment failed' }
+          @'
+          import os
+          from pathlib import Path
+          import pymupdf
+          for number in range(1, 4):
+              with pymupdf.open() as doc:
+                  for page in range(1, 9):
+                      doc.new_page().insert_text((72, 72), f"Example {number}.{page}. Sampling theorem and frequency.")
+                  doc.save(Path(os.environ["DEMO"]) / f"Lecture {number}.pdf")
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Demo preparation failed' }
+          $env:COURSE_TEST_CORPUS = $env:DEMO
+          python -m pytest -q tests/test_corpus_integration.py
+          if ($LASTEXITCODE) { throw 'Synthetic corpus check failed' }
+          $before = (Get-ChildItem -LiteralPath $env:DEMO | Get-FileHash).Hash
+          ./scripts/run_pipeline.ps1 -SourceDir $env:DEMO -Backend pymupdf-diagnostic -WithVisualPDF
+          ./scripts/run_pipeline.ps1 -SourceDir $env:DEMO -Backend pymupdf-diagnostic -WithVisualPDF -WithKnowledge
+          $report = Get-ChildItem -Path data/courses -Filter 'scanning_sources_and_parsing_pending_documents.json' -Recurse
+          if (-not $report -or (Get-Content -Raw $report.FullName | ConvertFrom-Json).parsed -ne 0) {
+            throw 'The unchanged demo documents were processed again'
+          }
+          $after = (Get-ChildItem -LiteralPath $env:DEMO | Get-FileHash).Hash
+          if (Compare-Object $before $after) { throw 'Original files changed' }
+          python -c "import os,pymupdf; from pathlib import Path; d=pymupdf.open(Path(os.environ['DEMO']) / 'Lecture 2.pdf'); d.new_page().insert_text((72,72),'New example on aliasing.'); d.saveIncr(); d.close()"
+          if ($LASTEXITCODE) { throw 'Could not modify the generated sample' }
+          ./scripts/run_pipeline.ps1 -SourceDir $env:DEMO -Backend pymupdf-diagnostic -WithVisualPDF
+          if ((Get-Content -Raw $report.FullName | ConvertFrom-Json).parsed -ne 1) {
+            throw 'Expected just the modified document to be processed'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UNI-VERSE-Windows-x64
+          path: dist/UNI-VERSE/
+          if-no-files-found: error
+          retention-days: 30

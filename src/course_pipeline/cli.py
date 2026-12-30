@@ -98,6 +98,9 @@ def main(argv=None):
     prep=commands.add_parser('prepare-omnidocbench');prep.add_argument('output',type=Path);prep.add_argument('--revision',required=True);prep.add_argument('--count',type=int,default=200);prep.add_argument('--seed',type=int,default=42)
     pub=commands.add_parser('benchmark-public');pub.add_argument('manifest',type=Path);pub.add_argument('output',type=Path);pub.add_argument('--backend',choices=['docling','hybrid','docling-formula','hybrid-formula','pymupdf-diagnostic'],default='hybrid');pub.add_argument('--sample',type=int);pub.add_argument('--seed',type=int,default=42)
     b=commands.add_parser('benchmark');b.add_argument('dataset',type=Path);b.add_argument('--k',type=int,default=5)
+    b.add_argument("--semantic", action="store_true", help="Opt in to the multilingual model and its initial download")
+    b.add_argument("--model", default=DEFAULT_MODEL)
+    b.add_argument("--cache", type=Path, default=Path("data/embeddings"))
     v=commands.add_parser('render-review');v.add_argument('pdf',type=Path);v.add_argument('destination',type=Path);v.add_argument('--pages',nargs='+',type=int,required=True)
     a=commands.add_parser('export-pdf');a.add_argument('source_dir',type=Path);a.add_argument('output_pdf',type=Path)
     e=commands.add_parser('export');e.add_argument('destination',type=Path);e.add_argument('--annotations',type=Path)
@@ -201,7 +204,18 @@ def main(argv=None):
             outcome={'question':args.query,'evidence':hits,'has_supporting_pages':bool(hits),
                      'answer_generated':False,'note':'Search results are candidates, not verified answers.'}
         elif args.command=='hybrid-search': outcome=hybrid_search(store,args.query,args.limit)
-        elif args.command=='benchmark': outcome=evaluate(store,args.dataset,args.k)
+        elif args.command == "benchmark":
+            search = None
+            if args.semantic:
+                try:
+                    from sentence_transformers import SentenceTransformer
+                except ImportError as exc:
+                    raise RuntimeError("Install the optional semantic extra first.") from exc
+                encoder = SentenceTransformer(args.model)
+                def search(question, limit):
+                    return semantic_search(store, question, args.cache, args.model, limit, encoder)["hits"]
+            outcome = evaluate(store, args.dataset, args.k, search=search)
+            outcome["engine"] = args.model if args.semantic else "lexical+tfidf"
         elif args.command=='semantic-search': outcome=semantic_search(store,args.query,args.cache,args.model,args.limit)
         elif args.command=='reconstruct-structures':
             outcome=reconstruct_report(store,args.source_dir,args.prior_report,

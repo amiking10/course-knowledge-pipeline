@@ -6,6 +6,13 @@ Use this checklist before a live demo, alpha pilot or investor presentation. **A
 
 **Current release target:** a repeatable **local desktop CLI + ChatGPT Projects export workflow**. We are NOT releasing a hosted app, a direct AI chatbot connected to SQLite, or a paid self-serve learning service.
 
+## Evidence for the desktop candidate
+
+- The portable workflow checks an isolated Windows x64 runtime with Hebrew and spaces in the path, a real Tk study window, a saved course, a recorded attempt and creation of an isolated environment. It checks the two PowerShell export layouts on three generated PDFs, verifies zero reparses on the repeat build and checks that a subsequent change processes one file.
+- A synthetic image-only PDF exercises real Hebrew OCR. The local archived-course check covered 214 saved pages and six PDF ranges without processing original documents. Neither check establishes general recognition accuracy.
+- A manual spot check of scheduling slides 19, 20 and 28 found missing flowchart details, timeline values and a formula in the primary text. The combined visual pages retained these details. A saved-text discrepancy check now flags those pages for review. This is not independent validation of reconstruction.
+- Remaining human checks include unassisted onboarding and a live, authorized ChatGPT Project pilot. CI uses generated inputs. Keep the release candidate separate from a production tag until the freeze checks below are complete.
+
 ## Desktop acceptance
 
 - [ ] On clean Windows, extract the full ZIP and double-click `START_UNIVERSE.cmd`. Check both existing Python and first-time installation, including declining installation.

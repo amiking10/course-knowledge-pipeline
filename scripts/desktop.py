@@ -127,6 +127,7 @@ class Window:
         self.queue = Queue()
         self.busy = False
         self.result = self.source = None
+        self.refreshed = None
         root.title("UNI-VERSE  |  Course builder")
         root.configure(bg=PAPER)
         root.resizable(True, False)
@@ -148,6 +149,8 @@ class Window:
                              activebackground="#cfece8", activeforeground=INK, padx=13, pady=8)
 
         label(0, "UNI-VERSE     /     COURSE BUILDER", 10, TEAL, True, 0)
+        self.manager = button(box, "My courses", self.open_manager)
+        self.manager.grid(row=0, column=0, sticky="e")
         label(1, "Prepare a course for ChatGPT", 20, INK, True)
         label(2, "Choose your original PDF, PPTX or DOCX folder. Reuse it to update the course.", 10, MUTED)
         picker = tk.Frame(box, bg=PAPER)
@@ -182,10 +185,71 @@ class Window:
         self.repair.pack(side="left")
         self.log = button(bottom, "Open log", lambda: self.open_result("log"))
         self.log.pack(side="right")
+        self.study = button(bottom, "Study", self.open_study)
+        self.study.pack(side="left", padx=(8, 0))
+        self.refresh = button(bottom, "Refresh saved courses", self.refresh_saved)
+        self.refresh.pack(side="left", padx=(8, 0))
         self.controls()
 
+    def refresh_saved(self):
+        value = self.dialog.askdirectory(title="Select the previous UNI-VERSE folder or data/courses", mustexist=True)
+        if not value:
+            return
+        # Results and upload actions from a different course must not stay active.
+        self.result = self.source = self.refreshed = None
+        self.saved.set(False)
+        self.path.config(text="No course selected", fg=MUTED)
+        self.caption.config(text="After verification")
+        self.busy = True
+        self.controls()
+        self.bar.config(mode="indeterminate")
+        self.bar.start()
+        self.status.config(text="Reading saved courses only. No parsing or downloads.", fg=MUTED)
+        threading.Thread(target=self.refresh_worker, args=(value,), daemon=True).start()
+        self.root.after(120, self.poll)
+
+    def refresh_worker(self, folder):
+        try:
+            from course_pipeline.saved_courses import refresh_all
+            ready, errors = refresh_all(folder, lambda msg: self.queue.put(("progress", None, msg)))
+            self.queue.put(("refreshed", ready, errors))
+        except Exception as exc:
+            self.queue.put(("error", 0, str(exc)))
+
+    def open_manager(self):
+        from course_pipeline.course_manager import Manager
+        return Manager(self, folder=DATA / "courses", batch=self.refreshed)
+
+    def show_saved(self, courses, errors):
+        from course_pipeline.course_manager import Manager
+        return Manager(self, batch=(courses, errors))
+
+    def desk(self, course, revision):
+        from course_pipeline.study_window import Desk
+        try:
+            Desk(self.root, course, revision)
+        except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
+            self.alert.showerror("Cannot open study data", str(exc))
+
+    def open_study(self):
+        from course_pipeline.saved_courses import recent_study
+        if self.refreshed:
+            self.show_saved(*self.refreshed)
+            return
+        if self.result:
+            course = self.result
+        else:
+            value = self.dialog.askdirectory(title="Select one saved course under data/courses", mustexist=True)
+            if not value:
+                return
+            course = Path(value).resolve()
+        try:
+            self.desk(course, recent_study(course))
+        except (OSError, ValueError) as exc:
+            self.alert.showinfo("Saved course", str(exc))
+
     def controls(self):
-        for b in [self.choose, self.repair, self.cache]:
+        for b in [self.choose, self.repair, self.cache, self.study, self.refresh, self.manager]:
             b.configure(state="disabled" if self.busy else "normal")
         self.go.configure(state="normal" if self.source and not self.busy else "disabled")
         for b in self.outputs:
@@ -197,14 +261,18 @@ class Window:
         if not value:
             return
         try:
-            destination(value)
+            target = destination(value)
         except (OSError, ValueError, sqlite3.Error) as exc:
             self.alert.showerror("Cannot select this course", str(exc))
             return
         self.source, self.result = Path(value), None
+        self.refreshed = None
+        self.saved.set((target / "INTERNAL/course.sqlite3").is_file())
         self.path.config(text=value if len(value) <= 46 else "…" + value[-45:], fg=INK)
         self.bar["value"] = 0
-        self.status.config(text="Ready. New or changed files will be processed unless saved-text mode is on.", fg=MUTED)
+        self.status.config(text="Existing course. Saved-text mode enabled." if self.saved.get() else
+                           "No saved database here. Prepare will process documents. For an older "
+                           "installation, use Refresh saved courses first.", fg=MUTED)
         self.caption.config(text="After verification")
         self.controls()
 
@@ -241,11 +309,17 @@ class Window:
                 self.busy = False
                 self.bar.stop()
                 self.bar.config(mode="determinate", value=0 if kind == "error" else 100)
-                if kind == "error":
+                if kind == "refreshed":
+                    self.refreshed = (value, msg) if value else None
+                    self.status.config(text=f"{len(value)} ready   /   {len(msg)} skipped   /   0 parsed",
+                                       fg="#a22b24" if msg else TEAL)
+                    self.show_saved(value, msg)
+                elif kind == "error":
                     self.status.config(text=msg[:280], fg="#a22b24")
                     self.caption.config(text="Check the issue and retry")
                 elif value:
                     self.result = value
+                    self.saved.set(True)
                     self.caption.config(text="Package verified. Review before uploading.", fg=TEAL)
                 else:
                     self.status.config(text="Setup complete. Choose a course to begin.", fg=TEAL)
@@ -278,6 +352,7 @@ class Window:
 if __name__ == "__main__":
     import tkinter as tk
     import ctypes
+    sys.path.insert(0, str(ROOT / "src"))
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
     # Two independent windows must not publish to the same course at once.
     mutex = ctypes.windll.kernel32.CreateMutexW(None, False, r"Local\UNI-VERSE-Course-Builder")

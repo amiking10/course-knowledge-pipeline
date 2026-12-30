@@ -1,3 +1,42 @@
+# 1.0.0rc1 — portable Windows desktop candidate
+
+The following milestones are grouped in one candidate. They are not separate release tags.
+
+| Milestone | Available in this build |
+|---|---|
+| 0.17 | Seven study modes with page references and a local clipboard handoff |
+| 0.18 | Exam and homework filters, point values, subparts and candidate solution locations |
+| 0.19 | Local topic and exercise history, unresolved items and undo |
+| 0.20 | Adaptive practice, checked prerequisite order and saved review budgets |
+| 0.21 | Interactive topic map with cited relationships, separate suggestions and reversible checked links |
+| 0.22 | Opt-in Hebrew and English OCR on a single page with a private proposal |
+
+The x64 ZIP includes a Python runtime and Tk. Saved-course refresh and study need no system Python or model downloads. Use [the saved-course guide](STUDY.md) to upgrade without parsing. The course parser revision and source database schema remain unchanged. The separate private learning database gains additional tables when used.
+
+The index flags potential omissions in alternative saved extractions. Search recognizes additional scheduling acronyms. Search and question matching remain fallible. No automatic grading, chat history access, Project sync or public release is implied. The optional Docling Hebrew plugin is separate from the tested desktop OCR engine.
+
+# 0.16.0 — My courses and manual Project updates
+
+- Browse saved packages, study one course or refresh its saved text. Compare public files with the last manually confirmed upload. Prepare a separate folder of source changes and review removals and settings separately.
+- Verify the local package again before staging or recording an upload. Avoid random PDF trailer IDs on repeat builds. No external calls, automatic deletions, parser revision changes or database migrations.
+- Earlier installations can use **Refresh saved courses** without reprocessing documents. See [Manage Project updates](STUDY.md#manage-project-updates).
+
+# 0.15.1 — saved-page search and recoverable desktop updates
+
+- Find page excerpts in English or Hebrew with local SQLite search. Copy one excerpt with its source, original page and review flags. Private notes require a one-time opt-in for copying.
+- Keep the active database and upload together when a desktop update fails. Retry completed work against the same database, source root and backend. Clear unrelated upload controls when switching to a saved course.
+- Reassemble long pages split across complete native Markdown bundles. Validate piece order and identity. Check archive fingerprints on first search.
+- Validate each PDF's identity, original length and exact range in the combined archive. Show both page numbers in local search when a matching map is available.
+- The parser revision and database schema remain unchanged. See [Study and recovery](STUDY.md).
+
+# 0.15.0 — saved courses and study desk
+
+- Refresh multiple saved courses without running PDF, Office or OCR parsers. Keep backups and stage separate outputs. No change to the source database schema or parser revision.
+- Find topics using course-backed bilingual hints, headings, possible exam links and page references.
+- Record self-assessments and checked prerequisites locally, build a capacity-limited plan and copy mode-specific requests to ChatGPT.
+- Measure evidence coverage alongside Hit@K and MRR. The semantic benchmark and flagged-page Hebrew OCR proposal require separate opt-in extras.
+- See [Study and recovery](STUDY.md) for upgrade options and limits.
+
 # 0.14.0 — Windows course builder
 
 - Open `START_UNIVERSE.cmd` from a complete extracted ZIP or Git checkout. Select a folder, run initial setup, prepare or refresh a course, inspect the quality report, open the upload folder and copy the Project instructions.

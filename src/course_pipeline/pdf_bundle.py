@@ -9,6 +9,29 @@ from pathlib import Path
 from .core import Store
 
 
+def page_offsets(mapping, documents):
+    """Check each source and exact range in the exporter's original sort order."""
+    if not isinstance(mapping, dict) or not isinstance(mapping.get("sources"), list):
+        raise ValueError("Invalid visual PDF mapping.")
+    pdfs = [d for d in documents if Path(d["path"]).suffix.lower() == ".pdf"]
+    if not pdfs or len(pdfs) != len(mapping["sources"]):
+        raise ValueError("Visual PDF mapping must contain each course PDF exactly once.")
+    offsets = {}
+    count = 0
+    for doc, item in zip(pdfs, mapping["sources"]):
+        name, pages = doc["path"], doc["pages"]
+        expected = dict(source=name, source_id=doc["source_id"], source_sha256=doc["sha256"],
+                        original_pages=pages, merged_start_page=count + 1, merged_end_page=count + pages)
+        if (not isinstance(item, dict) or pages < 1 or name in offsets or
+                any(type(item.get(k)) is not type(v) or item[k] != v for k, v in expected.items())):
+            raise ValueError(f"Visual PDF source or page range mismatch for {name}.")
+        offsets[name] = count
+        count += pages
+    if type(mapping.get("total_pages")) is not int or mapping["total_pages"] != count:
+        raise ValueError("Visual PDF page count does not match the saved sources.")
+    return offsets
+
+
 def export_pdf_bundle(store: Store, source_dir: Path, output_pdf: Path) -> dict:
     try:
         import fitz
@@ -50,7 +73,8 @@ def export_pdf_bundle(store: Store, source_dir: Path, output_pdf: Path) -> dict:
         bundle.set_metadata({'title':'Course source visual archive',
                              'subject':'Original course PDF pages grouped with bookmarks'})
         temp=output_pdf.with_suffix('.partial.pdf')
-        bundle.save(temp,garbage=3,deflate=True)
+        # A random trailer ID alone would make unchanged course PDFs look new.
+        bundle.save(temp,garbage=3,deflate=True,no_new_id=True)
         temp.replace(output_pdf)
     finally:
         bundle.close()

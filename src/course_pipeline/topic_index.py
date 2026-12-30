@@ -121,5 +121,9 @@ def make_index(store: Store, dest: Path, terms: dict[str,list[str]]|None=None) -
             lines.append(f"- {source} — {label} {_ranges(pages)}{aliases}")
         if not hits:lines.append('- No exact term matches found')
         lines.append('')
+    from .study_map import build_study_map, navigation
+    study = build_study_map(store, entries)
+    (dest / "STUDY_MAP.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
+    lines.extend(navigation(study))
     (dest/'COURSE_INDEX.md').write_text('\n'.join(lines),encoding='utf-8')
     return {'topics':len(entries),'references':sum(map(len,entries.values()))}

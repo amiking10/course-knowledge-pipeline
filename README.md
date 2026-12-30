@@ -2,27 +2,47 @@
 
 **Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE prepares study materials locally on Windows. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
 
-**Status:** 0.14.0 development build on `main`. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+**Status** — 1.0.0rc1 desktop release candidate. Independent onboarding and live Project validation are pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+
+## Get the Windows x64 app
+
+If you already extracted the portable ZIP, double-click **START_UNIVERSE.cmd**. The included runtime opens saved courses without installing Python. First-time processing of new materials and optional OCR setup require separate downloads.
+
+For a new download, sign in to GitHub and open [Portable Windows desktop](https://github.com/amiking10/course-knowledge-pipeline/actions/workflows/windows-portable.yml). Choose a successful run for the version you want and download **UNI-VERSE-Windows-x64** under **Artifacts**. Each build is retained for 30 days. Use **Extract All** into a new, writable folder. The repository's **Code → Download ZIP** contains source files and needs Python.
+
+## Already processed courses?
+
+1. Extract this version into its own folder. Keep the previous installation and close its windows.
+2. Double-click **START_UNIVERSE.cmd**. Click **Refresh saved courses** and select the old UNI-VERSE program folder. Selecting its `data/courses` directory or a single saved course also works.
+3. In **My courses**, review the file and page counts. Choose **Study selected course** to learn, or **Check Project updates** to compare files. This route uses a saved database or complete export. It never parses originals, looks for new lectures or changes your upload.
+4. On first comparison, confirm the original package only if every file in its upload folder already matches the Project. Otherwise review all sources. **Prepare update folder** copies the relevant sources to a new folder. Upload the contents manually and review any old sources listed for removal. Use **Copy instructions** for Project settings and retain personal preferences.
+5. Choose **Record as uploaded** only after checking the Project. Future comparisons use that local record. UNI-VERSE has no visibility into changes made inside ChatGPT.
+
+Open **My courses** directly to browse the current installation. **Choose courses folder…** also accepts an older installation. For older packages, use **Refresh saved text** once to enable comparison without parsing. Read the [manual handoff guide](docs/STUDY.md#manage-project-updates) before changing sources.
+
+Use **Study** to reopen the latest batch in the same session. After restarting, select one saved course. Open **Search pages** or double-click a topic to search Hebrew and English keywords locally. **Copy cited excerpt** includes the filename, original page number and extraction warnings. Personal notes are excluded from prompts and progress by default. Read the [study and recovery guide](docs/STUDY.md) for backups and skipped courses.
+
+For a study session, choose **Next practice** or filter **Questions** and select **Practice & track**. Paste the copied request into your course Project and record the outcome locally. **History** lists unresolved work. **Exam plan** saves your daily budget. **Map** shows checked prerequisites separately from suggestions. Under **OCR**, you can opt in to compare one Hebrew or English page with the saved extraction. Results remain private.
 
 ## Start here — double-click on Windows
 
-1. [Download UNI-VERSE for Windows](https://github.com/amiking10/course-knowledge-pipeline/archive/refs/heads/main.zip). Use **Extract All** to unpack the entire ZIP into a writable folder. Existing users should keep their working folder and its `data` directory. See [upgrades](#upgrading).
-2. Double-click **START_UNIVERSE.cmd** in the extracted folder. Windows may hide the `.cmd` extension. If Python is missing, approve the optional Python 3.11 installation through Windows Package Manager, or install 64-bit Python 3.11 or 3.12 from [Python.org](https://www.python.org/downloads/windows/) with the launcher and Tcl/Tk selected, then open UNI-VERSE again.
+1. Extract the whole portable app as described above. Keep the previous working installation and its data. See [upgrades](#upgrading).
+2. Double-click **START_UNIVERSE.cmd** in the extracted folder. Windows may hide the extension. If using a source checkout without the runtime, the launcher can offer to install Python 3.11. You can also install x64 Python 3.11 or 3.12 with Tcl/Tk from [Python.org](https://www.python.org/downloads/windows/).
 3. Click **Choose folder…**. Select one course folder outside the Git repository or extracted app. Keep different courses in different folders with distinct names. PDF, DOCX and PPTX files are supported. Only PDFs contribute pages to the original visual archive.
 4. Click **Prepare or update course**. Setup and model downloads run automatically on first use. Allow time and disk space for the initial installation. No Git, console input or API key is needed. Keep the window open and avoid running another update simultaneously.
 5. Once verified, open **Quality report**, review flagged pages, then **Open upload folder**. Upload its contents to the matching ChatGPT Project. Click **Copy instructions** and paste into that Project's Instructions. ChatGPT upload and replacement are manual.
 
-To add lectures, select the same folder and run again. Normal mode checks for changes and reuses cached documents. **Use saved text only** explicitly prevents parsing. This mode requires the local database and unchanged originals. Missing, changed or removed files stop the refresh. It can still rebuild the visual PDF from original files.
+To add lectures, select the same folder, clear **Use saved text only** and run again. Existing databases default to saved text in the desktop app. Normal mode checks for changes and reuses cached documents. **Use saved text only** explicitly prevents parsing. This mode requires the local database and unchanged originals. Missing, changed or removed files stop the refresh. It can still rebuild the visual PDF from original files.
 
-Use **Install / repair** for setup problems and **Open log** for local details. Keep the log private. Stage progress indicates work completed, not time remaining. Wait for verification before uploading. If a file is locked, close it and retry. The previous generated outputs are kept under `INTERNAL/previous-*` for recovery, which consumes disk space. The database is updated incrementally during a normal run.
+Use **Install / repair** for setup problems and **Open log** for local details. Keep the log private. Wait for verification before uploading. If a file is locked, close it and retry. The desktop app stages database changes privately. A failed check keeps the last verified course usable. Retry with the same source folder and normal update mode to reuse successful conversions. Previous outputs and database backups consume disk space.
 
 ### Upgrading
 
-For a ZIP installation, extract the new version separately. Close both versions and copy the old `data` folder into the fresh installation before opening it. Keep the originals in place. Do not copy `.venv` or replace your original course materials. For a Git installation, update the existing checkout as described below and double-click the launcher there.
+For a ZIP installation, extract the new version separately. Close both versions and copy the old `data` folder into the fresh installation before opening it. Keep the originals in place. Leave `.venv`, `.ocr-env` and `runtime` behind. Never replace original course materials. For a Git installation, update the existing checkout as described below and double-click the launcher there.
 
 ## Advanced installation — Windows PowerShell
 
-Use Windows PowerShell for the commands below. Linux, WSL and Bash use different paths and command syntax. The graphical route above requires none of these commands.
+The following commands use the main branch of the full source repository. Before the candidate is merged, main can have an earlier feature set. Use Windows PowerShell for the commands below. Linux, WSL and Bash use different paths and command syntax. The graphical route above requires none of these commands.
 
 **You need:** Windows 10/11, PowerShell, Git, **64-bit Python 3.11 or 3.12** (with the `py` launcher), internet access for first-time Python dependencies, and access to ChatGPT Projects for the later study step. The first installation may download large AI/Docling model packages. No API key is required for normal use.
 

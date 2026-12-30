@@ -72,15 +72,67 @@ def test_update_cache_only_and_changed_document(course, monkeypatch):
 
 
 def test_failed_verification_keeps_old_upload(course, monkeypatch):
+    from course_pipeline.saved_courses import refresh
     src, out = course
     runner.prepare(src, out, backend="pymupdf-diagnostic")
     upload = out / "UPLOAD_TO_CHATGPT"
+    db = out / "INTERNAL/course.sqlite3"
+    original = db.read_bytes()
     snapshot = {f.name: f.read_bytes() for f in upload.iterdir()}
     pdf(src / "next.pdf", "Scheduling")
-    monkeypatch.setattr(runner, "verify_export", lambda *a, **kw: {"passed": False, "errors": ["bad index"]})
-    with pytest.raises(ValueError, match="bad index"):
-        runner.prepare(src, out)
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "verify_export", lambda *a, **kw: {"passed": False, "errors": ["bad index"]})
+        with pytest.raises(ValueError, match="bad index"):
+            runner.prepare(src, out)
     assert {f.name: f.read_bytes() for f in upload.iterdir()} == snapshot
+    assert db.read_bytes() == original
+    assert refresh(out)[1]["reused"] == 1
+    monkeypatch.setattr("course_pipeline.cli.parse", lambda *a: pytest.fail("unexpected reparse"))
+    assert "0 parsed   /   2 reused" in runner.prepare(src, out)
+    assert refresh(out)[1]["reused"] == 2
+    assert not list(db.parent.glob("retry-*.sqlite3"))
+
+
+def test_locked_database_rolls_back_both_folders_and_can_retry(course, monkeypatch):
+    src, out = course
+    runner.prepare(src, out, backend="pymupdf-diagnostic")
+    db = out / "INTERNAL/course.sqlite3"
+    before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    pdf(src / "next.pdf", "Scheduling")
+    rename = Path.rename
+
+    def locked(self, target):
+        if target == db and self.name.startswith("retry-"):
+            raise PermissionError("database locked")
+        return rename(self, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", locked)
+        with pytest.raises(PermissionError, match="locked"):
+            runner.prepare(src, out)
+    assert all(p.read_bytes() == data for p, data in before.items())
+    pdf(src / "next.pdf", "New version")
+    assert "1 parsed   /   1 reused" in runner.prepare(src, out)
+
+
+def test_failed_first_build_resumes_successful_pages(course, monkeypatch):
+    from course_pipeline import cli
+    src, out = course
+    pdf(src / "extra.pdf", "New")
+    original = cli.parse
+
+    def fail_one(path, backend):
+        if path.name == "extra.pdf":
+            raise ValueError("Failed test input")
+        return original(path, backend)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(cli, "parse", fail_one)
+        with pytest.raises(SystemExit):
+            runner.prepare(src, out, backend="pymupdf-diagnostic")
+    assert not (out / "INTERNAL/course.sqlite3").exists()
+    assert not (out / "UPLOAD_TO_CHATGPT").exists()
+    assert "1 parsed   /   1 reused" in runner.prepare(src, out, backend="pymupdf-diagnostic")
 
 
 def test_publish_rolls_back_locked_upload(tmp_path, monkeypatch):
@@ -129,10 +181,10 @@ def test_worker_propagates_failure_and_streams_progress(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "win32" and not os.getenv("DISPLAY"), reason="Needs a desktop")
-def test_real_window_selection_success_failure_and_copy(course, monkeypatch):
+def test_real_window_selection_success_failure_and_copy(tk_session, course, monkeypatch):
     import tkinter as tk
     src, out = course
-    root = tk.Tk()
+    root = tk.Toplevel(tk_session)
     root.withdraw()
     try:
         ui = desktop.Window(root)
@@ -149,7 +201,24 @@ def test_real_window_selection_success_failure_and_copy(course, monkeypatch):
         ui.poll()
         ui.outputs[-1].invoke()
         assert root.clipboard_get() == "Test course"
-        ui.result = None
+        # A saved-course refresh must clear another course's active upload controls.
+        launched = []
+        class DeferredWorker:
+            def __init__(self, **kwargs):
+                self.args = kwargs["args"]
+            def start(self):
+                launched.append(self.args)
+
+        monkeypatch.setattr(desktop.threading, "Thread", DeferredWorker)
+        monkeypatch.setattr(ui, "show_saved", lambda ready, errors: launched.append((ready, errors)))
+        ui.refresh_saved()
+        assert ui.source is None and ui.result is None and ui.busy
+        assert all(b["state"] == "disabled" for b in ui.outputs)
+        ready = {out: ("revision", {})}
+        ui.queue.put(("refreshed", ready, {}))
+        ui.poll()
+        ui.open_study()
+        assert launched == [(str(src),), (ready, {}), (ready, {})]
         ui.queue.put(("error", 0, "File locked"))
         ui.poll()
         assert ui.status["text"] == "File locked"

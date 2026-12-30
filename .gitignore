@@ -32,3 +32,4 @@ build/
 .ruff_cache/
 .coverage
 htmlcov/
+.ocr-env/

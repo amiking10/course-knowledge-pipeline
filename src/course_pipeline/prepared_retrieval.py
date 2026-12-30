@@ -5,7 +5,8 @@ import json
 import re
 
 from .core import Store
-from .retrieval import expand_query, search_terms
+from .glossary import expand, vocabulary
+from .retrieval import search_terms
 
 
 def _excerpt(body: str, query: str, size: int = 600) -> str:
@@ -31,6 +32,7 @@ class PreparedRetrievalIndex:
           FROM pages p JOIN sources s ON p.source_id=s.source_id
           WHERE s.state='active' AND s.last_parsed_hash=s.sha256
           ORDER BY s.relative_path,p.page_no''').fetchall()
+        self.terms = vocabulary(row["body"] for row in self.docs)
         self.vectorizer = None
         self.matrix = None
         if self.docs and any(len(r['body'].strip()) >= 2 for r in self.docs):
@@ -46,7 +48,8 @@ class PreparedRetrievalIndex:
             raise ValueError('lexical_weight must be in [0,1]')
         if limit < 1 or not query.strip() or not self.docs:
             return []
-        expanded = expand_query(search_terms(query))
+        terms = search_terms(query)
+        expanded = expand(terms, self.terms)
         similarities = {}
         if self.matrix is not None and lexical_weight < 1:
             scores = self.vectorizer.transform([expanded]) @ self.matrix
@@ -67,6 +70,6 @@ class PreparedRetrievalIndex:
             hits.append({'source': row['relative_path'], 'source_id': row['source_id'],
                          'source_sha256': row['sha256'], 'page': row['page_no'],
                          'flags': json.loads(row['flags']), 'score': -negative_score,
-                         'excerpt': _excerpt(row['body'], query),
+                         'excerpt': _excerpt(row["body"], expanded if expanded != terms else query),
                          'provenance_status': 'machine_extracted_unverified'})
         return hits

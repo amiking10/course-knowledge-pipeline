@@ -12,7 +12,8 @@ from .hybrid import reconcile
 from .parsers import parse_pymupdf_diagnostic
 from .quality import assess
 
-HEADER = re.compile(r'^## Source: (.+?) \| page (\d+) \| id ([a-zA-Z0-9-]+)\s*$', re.MULTILINE)
+HEADER = re.compile(r'^## Source: (.+?) \| page (\d+) \| id ([a-zA-Z0-9-]+)[ \t]*$', re.MULTILINE)
+FRAGMENT = re.compile(r'^\[fragment ([1-9]\d*)/([1-9]\d*)\]\n')
 NO_TEXT = '[NO EXTRACTED TEXT — inspect original slide]'
 
 
@@ -26,20 +27,52 @@ def read_prior_export(directory: Path) -> tuple[dict,dict]:
     if len(indexed)!=len(manifest):
         raise ValueError('Duplicate source paths in manifest')
     chunks={}
-    bundles=sorted(root.glob('course_sources_*.md'))
+    bundles=sorted(root.glob('course_sources_*.md'), key=lambda p: (len(p.name), p.name))
     if not bundles:
         raise ValueError('Prior export lacks Markdown bundles')
+    pending = None
+    pieces = []
     for bundle in bundles:
-        data=bundle.read_text(encoding='utf-8').replace('\r\n','\n')
+        data=bundle.read_text(encoding='utf-8')
         matches=list(HEADER.finditer(data))
+        if not matches or matches[0].start() or len(matches) != len(re.findall('^## Source: ', data, re.M)):
+            raise ValueError('Unrecognized saved page header.')
         for i,m in enumerate(matches):
             source=m.group(1);number=int(m.group(2))
-            content=data[m.end():matches[i+1].start() if i+1<len(matches) else len(data)].strip()
+            if source not in indexed or indexed[source]['source_id'] != m[3]:
+                raise ValueError('Saved page ID does not match the manifest.')
+            key = (source, number)
+            if key in chunks:
+                raise ValueError(f'Duplicate source page: {source}:{number}')
+            end = matches[i+1].start() if i+1 < len(matches) else len(data)
+            content = data[m.end():end].removeprefix('\n\n')
+            if i+1 < len(matches):
+                content = content.removesuffix('\n\n')
+            # The exporter splits by character offset, potentially inside a
+            # formula or whitespace. Remove only the separators it adds.
+            fragment = FRAGMENT.match(content)
+            if fragment:
+                part, total = map(int, fragment.groups())
+                piece = content[fragment.end():]
+                if (total < 2 or part > total or not piece or
+                        (pending or (key, 1, total)) != (key, part, total)):
+                    raise ValueError(f'Invalid fragment order or count: {source}:{number}')
+                pieces.append(piece)
+                if part < total:
+                    pending = (key, part + 1, total)
+                    continue
+                content = ''.join(pieces)
+                pending, pieces = None, []
+            elif pending or content.lstrip().startswith('[fragment '):
+                raise ValueError('Invalid or missing page fragment.')
+            content = content.strip()
+            if not content:
+                raise ValueError(f'Empty saved page without an explicit placeholder: {source}:{number}')
             if content==NO_TEXT:
                 content=''
-            if (source,number) in chunks:
-                raise ValueError(f'Duplicate source page: {source}:{number}; fragmented pages need an explicit merger')
             chunks[source,number]=content
+    if pending:
+        raise ValueError('Incomplete page fragments in saved export.')
     for source,entry in indexed.items():
         pages=[n for (src,n) in chunks if src==source]
         if sorted(pages)!=list(range(1,entry['pages']+1)):
