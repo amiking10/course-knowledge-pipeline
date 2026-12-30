@@ -8,10 +8,11 @@ import re
 from .glossary import BY_WORD, GROUPS, matches
 
 # An explicit question label is safer than guessing from every numbered formula.
-QUESTION = re.compile(r"^(?:question|problem|exercise|שאלה|תרגיל|q)\s*(?:מס[׳']?\.?\s*)?(\d{1,3})(?!\d)", re.I)
-ANSWER = re.compile(r"^(?:solution|answer|פתרון|תשובה)\s*(?:to\s+|ל)?(?:question|problem|שאלה|תרגיל|q)?\s*(\d{1,3})(?!\d)", re.I)
-POINTS = re.compile(r"(\d{1,3})\s*(?:points?\b|pts\b|marks\b|נקודות|נק[׳'])", re.I)
-PART = re.compile(r"^(?:סעיף\s+|part\s+|\()([א-תa-z])(?:[).:\s]|$)", re.I)
+NUMBER = r"\s*(?:(?:מספר|מס[׳']?|no)\.?\s*)?[#:]?\s*(\d{1,3})(?!\d)"
+QUESTION = re.compile(r"^(?:question|problem|exercise|שאלה|תרגיל|q)" + NUMBER, re.I)
+ANSWER = re.compile(r"^(?:solution|answer|פתרון|תשובה)\s*(?:to\s+|ל)?(?:question|problem|שאלה|תרגיל|q)?" + NUMBER, re.I)
+POINTS = re.compile(r"(?<![.\d])(\d{1,3})\s*(?:points?\b|pts\b|marks\b|נקודות|נק[׳'])", re.I)
+PART = re.compile(r"^(?:(?:סעיף|part)\s+\(?([א-תa-z])(?:[׳').:\s]|$)|\(([א-תa-z])\)|([א-תa-z])[.)]\s+)", re.I)
 SOL = re.compile(r"(?<![^\W_])(?:solutions?|answers?|sol|פתרון|פתרונות|תשובות)(?![^\W_])", re.I)
 EXAM = re.compile(r"(?<![^\W_])(?:exams?|midterm|final|quiz|מבחן|מבחנים|בחינה|בוחן|מועד)(?=$|[\W_\d])", re.I)
 EXERCISE = re.compile(r"(?<![^\W_])(?:hw|homework|exercises?|assignments?|תרגיל|תרגילי בית)(?=$|[\W_\d])", re.I)
@@ -20,7 +21,7 @@ HEADING = re.compile(r"^(#{1,6})\s+(.{1,100})$")
 
 
 def document_kind(path):
-    if SOL.search(Path(path).stem):
+    if SOL.search(Path(path).stem) or SOL.fullmatch(Path(path).parent.name):
         return "solutions"
     if EXAM.search(path):
         return "exam"
@@ -30,10 +31,30 @@ def document_kind(path):
 
 
 def paper_key(path):
-    # Keep the folder, year, session and exam type. Never join on question number alone.
+    # Only strip dedicated question/answer folders. Keep the year and session.
     p = Path(path)
-    base = re.sub(r"[\W_]+", " ", SOL.sub(" ", p.stem)).strip()
-    return (p.parent.as_posix(), base.casefold())
+    folder = p.parent
+    if SOL.fullmatch(folder.name) or folder.name.casefold() in ("questions", "שאלות"):
+        folder = folder.parent
+    stem = re.sub(r"(?<![^\W_])(?:questions|שאלות)(?![^\W_])", " ", SOL.sub(" ", p.stem), flags=re.I)
+    # Preserve numeric boundaries and exam session letters.
+    base = re.sub(r"[\W_]+", " ", stem).strip()
+    return (folder.as_posix(), base.casefold())
+
+
+def exam_summary(questions):
+    """Only add verified-looking header values once per question, never per topic."""
+    papers = {}
+    for q in questions:
+        if q["role"] != "question" or q["kind"] != "exam":
+            continue
+        p = papers.setdefault(q["source"], dict(questions=0, scored=0, points=0, linked=0))
+        p["questions"] += 1
+        p["linked"] += int("answer_candidate" in q)
+        if q["points"] is not None:
+            p["scored"] += 1
+            p["points"] += q["points"]
+    return papers
 
 
 def build_study_map(store, entries):
@@ -53,12 +74,16 @@ def build_study_map(store, entries):
         kind = document_kind(path)
         pages = store.pages(s["source_id"])
         doc = dict(path=path, source_id=s["source_id"], sha256=s["sha256"],
-                   kind=kind, pages=len(pages), sections=[])
+                   kind=kind, pages=len(pages), sections=[], review_pages=[])
         docs.append(doc)
         current = None
         for page in pages:
             carried = False
             n, body = page["page_no"], page["body"]
+            if Path(path).suffix.lower() == ".pdf" and (
+                    (page["flags"] != "[]" and page["backend"] != "archive") or not body.strip()
+                    or "\ufffd" in body or "[FORMULA DETECTED" in body):
+                doc["review_pages"].append(n)
             ref = (path, n)
             # Preserve both extractions in the source bundles. Do not count the
             # secondary OCR as a second question or prerequisite declaration.
@@ -80,7 +105,7 @@ def build_study_map(store, entries):
             for raw in lines:
                 raw = raw.strip()
                 heading = HEADING.match(raw)
-                line = (heading[2] if heading else raw).strip(" *")
+                line = re.sub(r"[\u200e\u200f\u202a-\u202e]", "", heading[2] if heading else raw).strip(" *")
                 if heading:
                     doc["sections"].append([len(heading[1]), line, n])
                 relation = RELATION.match(line)
@@ -102,10 +127,16 @@ def build_study_map(store, entries):
                         current["end"] = max(current["start"], n if carried else n - 1)
                     pts = POINTS.search(line)
                     current = dict(source=path, kind=kind, role=role, number=number,
-                                   start=n, end=n, parts=[], points=int(pts[1]) if pts else None)
+                                   start=n, end=n, parts=[], part_points=[], points=int(pts[1]) if pts else None)
                     questions.append(current)
                 elif current and (part := PART.match(line)):
-                    current["parts"].append([part[1], n])
+                    label = next(x for x in part.groups() if x)
+                    current["parts"].append([label, n])
+                    if pts := POINTS.search(line):
+                        current["part_points"].append([label, n, int(pts[1])])
+                elif current and n == current["start"] and current["points"] is None and not current["parts"]:
+                    if pts := POINTS.fullmatch(line.strip("()[] .")):
+                        current["points"] = int(pts[1])
                 if line and not line.startswith("["):
                     carried = True
             if current:
@@ -124,10 +155,15 @@ def build_study_map(store, entries):
                 and previous["number"] == item["number"] and previous["source"] == item["source"]
                 and previous["end"] <= item["start"] <= previous["end"] + 1):
             previous["answer_candidate"] = [item["source"], item["start"], item["end"]]
+            previous["match"] = "adjacent"
     for key, items in prompts.items():
         if len(items) == len(answers[key]) == 1 and key[0][1]:
             a = answers[key][0]
             items[0]["answer_candidate"] = [a["source"], a["start"], a["end"]]
+            items[0].setdefault("match", "same paper and question")
+        elif len(answers[key]) and len(items):
+            for q in items:
+                q.setdefault("match", "ambiguous")
 
     glossary = {group[0]: list(group) for group in GROUPS if group[0] in observed}
     exams = {doc["path"] for doc in docs if doc["kind"] == "exam"}
@@ -137,8 +173,9 @@ def build_study_map(store, entries):
             continue
         topics.append(dict(name=term, refs=sorted(refs), exam_count=len(exams & {r[0] for r in refs})))
     topics.sort(key=lambda t: (-t["exam_count"], t["name"] not in glossary, -len(t["refs"]), t["name"]))
-    return dict(schema=1, documents=docs, exam_count=len(exams), topics=topics, glossary=glossary,
-                questions=questions, relations=edges, status="automatic_navigation_verify_source")
+    return dict(schema=2, documents=docs, exam_count=len(exams), topics=topics, glossary=glossary,
+                questions=questions, papers=exam_summary(questions), relations=edges,
+                status="automatic_navigation_verify_source")
 
 
 def navigation(data, limit=9500):

@@ -19,25 +19,54 @@ MODES = {
 }
 
 
-def history(private: Path, event=None):
+def history(private: Path, event=None, *, exercise=None, undo_id=None):
     """Store one self-report per user action. Never update the course database."""
     path = private / "learning.sqlite3"
     if path.resolve() != path.absolute() or path.is_symlink():
         raise ValueError("Use an unlinked private course folder.")
-    if not path.exists() and event is None:
+    if not path.exists() and event is None and undo_id is None:
         return []
     with closing(sqlite3.connect(path)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("""CREATE TABLE IF NOT EXISTS attempts (
             id INTEGER PRIMARY KEY, topic TEXT NOT NULL, outcome TEXT NOT NULL,
             day TEXT NOT NULL, note TEXT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS practice_items (
+            attempt_id INTEGER PRIMARY KEY, source TEXT, sha TEXT, number INTEGER, page INTEGER)""")
+        db.execute("CREATE TABLE IF NOT EXISTS withdrawn (attempt_id INTEGER PRIMARY KEY)")
+        if undo_id is not None:
+            last = db.execute("SELECT MAX(id) FROM attempts WHERE id NOT IN (SELECT attempt_id FROM withdrawn)").fetchone()[0]
+            if undo_id != last or event:
+                raise ValueError("History changed. Reopen Study before undoing an attempt.")
+            db.execute("INSERT INTO withdrawn VALUES(?)", (undo_id,))
         if event:
             topic, outcome, day, note = event
             if outcome not in OUTCOMES or not topic.strip() or len(note) > 500:
                 raise ValueError("Select a topic and outcome and keep the optional note under 501 characters.")
-            db.execute("INSERT INTO attempts(topic,outcome,day,note) VALUES(?,?,?,?)",
-                       (topic, outcome, date.fromisoformat(day).isoformat(), note))
-        return [dict(row) for row in db.execute("SELECT * FROM attempts ORDER BY day,id")]
+            cursor = db.execute("INSERT INTO attempts(topic,outcome,day,note) VALUES(?,?,?,?)",
+                                (topic, outcome, date.fromisoformat(day).isoformat(), note))
+            if exercise:
+                db.execute("INSERT INTO practice_items VALUES(?,?,?,?,?)", (cursor.lastrowid, *exercise))
+        return [dict(row) for row in db.execute("""SELECT a.*,q.source,q.sha,q.number,q.page FROM attempts a
+                LEFT JOIN practice_items q ON q.attempt_id=a.id
+                WHERE a.id NOT IN (SELECT attempt_id FROM withdrawn) ORDER BY a.day,a.id""")]
+
+
+def settings(private, values=None):
+    """Private study preferences, separate from the source database."""
+    path = private / "learning.sqlite3"
+    if path.resolve() != path.absolute() or path.is_symlink():
+        raise ValueError("Use an unlinked private course folder.")
+    if values is None and not path.exists():
+        return None
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS exam_plan (id INTEGER PRIMARY KEY, exam TEXT, minutes INTEGER)")
+        if values:
+            exam, minutes = values
+            if not 10 <= minutes <= 1440:
+                raise ValueError("Choose 10–1440 minutes per day.")
+            db.execute("INSERT OR REPLACE INTO exam_plan VALUES (1,?,?)", (date.fromisoformat(exam).isoformat(), minutes))
+        return db.execute("SELECT exam,minutes FROM exam_plan WHERE id=1").fetchone()
 
 
 def progress(events):
@@ -70,18 +99,36 @@ def priority(topic, state, today):
     return rank, -topic["exam_count"], item["due"] if item else today
 
 
-def plan(topics, events, today, exam, minutes):
+def plan(topics, events, today, exam, minutes, *, edges=()):
     """Allocate ten-minute blocks without exceeding any daily budget."""
     if not 1 <= (exam - today).days <= 366 or not 10 <= minutes <= 1440:
         raise ValueError("Choose an exam 1–366 days ahead and 10–1440 minutes per day.")
     state = progress(events)
     pending = sorted(topics, key=lambda t: priority(t, state, today))
+    if edges:
+        ordered = {}
+        available = {t["name"]: t for t in pending}
+        for topic in pending:
+            for name in [*prerequisites(topic["name"], edges), topic["name"]]:
+                if name in available:
+                    ordered.setdefault(name, available[name])
+        pending = ordered.values()
     days = defaultdict(list)
     missed = []
+    first_slot = {}
     for t in pending:
         name = t["name"]
         item = state.get(name)
         first = max(today, item["due"]) if item else today
+        for parent in prerequisites(name, edges):
+            if state.get(parent, {}).get("streak"):
+                continue
+            if parent in first_slot:
+                first = max(first, first_slot[parent])
+            elif parent in missed or state.get(parent, {}).get("due", today) >= exam:
+                first = exam
+                missed.append(name)
+                break
         if first >= exam:
             continue
         while first < exam and len(days[first]) >= minutes // 10:
@@ -90,6 +137,7 @@ def plan(topics, events, today, exam, minutes):
             missed.append(name)
         else:
             days[first].append(name)
+            first_slot[name] = first
     # Remaining capacity goes to spaced retrieval, with shorter gaps for mistakes.
     intervals = {}
     for d in range((exam - today).days):
@@ -138,7 +186,7 @@ def profile(topics, events, today, limit=12, *, include_notes=False):
     return "\n".join(lines)
 
 
-def links(private, study, edge=None):
+def links(private, study, edge=None, *, remove=None):
     """Keep human-confirmed prerequisites local. Invalidate citations on source revisions."""
     path = private / "learning.sqlite3"
     if path.resolve() != path.absolute() or path.is_symlink():
@@ -151,6 +199,8 @@ def links(private, study, edge=None):
         db.execute("""CREATE TABLE IF NOT EXISTS prerequisites (
             prior TEXT, target TEXT, source TEXT, page INTEGER, sha TEXT,
             PRIMARY KEY(prior,target,source,page,sha))""")
+        if remove:
+            db.execute("DELETE FROM prerequisites WHERE prior=? AND target=? AND source=? AND page=? AND sha=?", remove)
         existing = [r for r in db.execute("SELECT * FROM prerequisites ORDER BY prior,target,source,page")
                     if r[0] in names and r[1] in names and sources.get(r[2], {}).get("sha256") == r[4]]
         if edge:

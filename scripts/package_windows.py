@@ -37,7 +37,7 @@ def build(destination):
 def smoke(app):
     # A different location and a minimal PATH expose reliance on the build installation.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PYTHON", "TCL_", "TK_"))}
-    env["PATH"] = str(Path(env["SystemRoot"]) / "System32")
+    env["PATH"] = str(Path(os.environ["SYSTEMROOT"]) / "System32")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     with tempfile.TemporaryDirectory() as tmp:
         moved = Path(tmp) / "לימודים (test) & demo"

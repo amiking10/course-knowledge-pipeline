@@ -8,6 +8,9 @@ from tkinter import ttk, messagebox
 from tkinter.scrolledtext import ScrolledText
 
 from .learner import MODES, OUTCOMES, history, progress, priority, plan, prompt, profile, links, prerequisites
+from .learner import settings
+from .practice import next_practice, practice_request, exercise_key, event_key, unresolved
+from .study_graph import neighborhood
 from .study_search import PageFinder, citation
 
 
@@ -113,7 +116,8 @@ class Desk:
         button(top, "Copy progress", self.copy_progress)
         self.status = tk.StringVar(value="Local only. Verify all page links. Record your own results after practice.")
         ttk.Label(box, textvariable=self.status, wraplength=740, foreground="#006e60").pack(fill="x")
-        tabs = ttk.Notebook(box)
+        self.active_question = None
+        self.tabs = tabs = ttk.Notebook(box)
         tabs.pack(fill="both", expand=True, pady=8)
         topics, exams, outline, calendar = [ttk.Frame(tabs, padding=10) for _ in range(4)]
         for panel, title in zip((topics, exams, outline, calendar),
@@ -121,15 +125,18 @@ class Desk:
             tabs.add(panel, text=title)
         self.search_panel = SearchPanel(tabs, PageFinder(course, revision, self.data), self.copy)
         tabs.insert(1, self.search_panel, text="Search pages")
+        self.topics_panel = topics
+        self.names = sorted(t["name"] for t in self.data["topics"])
 
         tools = bar(topics)
         self.mode = ttk.Combobox(tools, values=list(MODES), state="readonly", width=12)
         self.mode.set("Practice")
         self.mode.pack(side="left", padx=(0, 8))
         button(tools, "Copy study prompt", self.copy_prompt)
+        button(tools, "Next practice", self.next)
         ttk.Label(tools, text="Filter").pack(side="left", padx=(12, 4))
         self.filter = tk.StringVar()
-        ttk.Entry(tools, textvariable=self.filter, width=26).pack(side="left")
+        ttk.Entry(tools, textvariable=self.filter, width=19).pack(side="left")
         self.table = tree(topics, {"Topic": 240, "Exam files": 88, "Solo / total": 90, "Last result": 105, "Due": 100})
         self.table.bind("<<TreeviewSelect>>", self.detail)
         def search_topic(event):
@@ -156,24 +163,29 @@ class Desk:
         self.filter.trace_add("write", lambda *_: self.draw())
         self.draw()
 
-        ttk.Label(exams, text="Question ranges and answer matches are candidates. Check the year and section.").pack(anchor="w")
+        row = bar(exams)
+        ttk.Label(row, text="Paper, question or topic  ").pack(side="left")
+        self.exam_filter = tk.StringVar(master=w)
+        ttk.Entry(row, textvariable=self.exam_filter, width=26).pack(side="left")
+        self.exam_info = tk.StringVar(master=w)
+        ttk.Label(exams, textvariable=self.exam_info, wraplength=690).pack(anchor="w")
         self.questions = [q for q in self.data["questions"] if q["role"] == "question"]
-        self.exam_table = tree(exams, {"Source": 290, "Q": 60, "Pages": 70, "Points": 65, "Parts": 95})
-        for i, q in enumerate(self.questions):
-            self.exam_table.insert("", "end", iid=str(i), values=(
-                q["source"], q["number"], f'{q["start"]}–{q["end"]}', q["points"] or "—",
-                ", ".join(p[0] for p in q["parts"])))
-        if self.questions:
-            self.exam_table.selection_set("0")
-        else:
-            ttk.Label(exams, text="No numbered question labels detected. Consult the original files.").pack()
+        self.exam_table = tree(exams, {"Source": 235, "Q": 55, "Pages": 70, "Points": 65, "Parts": 80, "Solution": 95}, 8)
+        self.exam_table.bind("<<TreeviewSelect>>", self.exam_detail)
+        self.exam_filter.trace_add("write", self.show_questions)
+        row = bar(exams)
+        ttk.Label(row, text="Track this question under  ").pack(side="left")
+        self.track = ttk.Combobox(row, state="readonly", width=29)
+        self.track.pack(side="left", padx=(0, 6))
+        button(row, "Practice & track", self.track_question)
+        self.show_questions()
         row = bar(exams)
         button(row, "Copy practice request", self.copy_question)
         button(row, "Show possible solution location", self.reveal)
 
         ttk.Label(outline, text="Record a prerequisite only after checking both topics on the cited original page.").pack(anchor="w")
         row = bar(outline)
-        names = sorted(t["name"] for t in self.data["topics"])
+        names = self.names
         self.prior = ttk.Combobox(row, values=names, state="readonly", width=26)
         self.target = ttk.Combobox(row, values=names, state="readonly", width=26)
         self.prior.pack(side="left")
@@ -203,16 +215,44 @@ class Desk:
         row = bar(calendar)
         ttk.Label(row, text="Exam date").pack(side="left")
         self.exam = ttk.Entry(row, width=13)
-        self.exam.insert(0, (date.today() + timedelta(days=14)).isoformat())
+        saved = settings(self.private) or ((date.today() + timedelta(days=14)).isoformat(), 40)
+        self.exam.insert(0, saved[0])
         self.exam.pack(side="left", padx=8)
         ttk.Label(row, text="Minutes/day").pack(side="left")
         self.minutes = ttk.Entry(row, width=6)
-        self.minutes.insert(0, "40")
+        self.minutes.insert(0, str(saved[1]))
         self.minutes.pack(side="left", padx=8)
         button(row, "Plan reviews", self.schedule)
+        button(row, "Save", lambda: self.schedule(save=True))
         button(row, "Copy plan", lambda: self.copy(self.schedule_text.get("1.0", "end").strip()))
         self.schedule_text = ScrolledText(calendar, width=82, height=16, wrap="word", font=("Segoe UI", 10))
         self.schedule_text.pack(fill="both", expand=True)
+        self.journal = journal = ttk.Frame(tabs, padding=10)
+        tabs.add(journal, text="History")
+        row = bar(journal)
+        self.errors_only = tk.BooleanVar(master=w)
+        ttk.Checkbutton(row, text="Unresolved only", variable=self.errors_only,
+                        command=self.show_history).pack(side="left", padx=5)
+        button(row, "Practise again", self.retry)
+        button(row, "Undo last attempt", self.undo)
+        self.past = tree(journal, {"Date": 92, "Topic": 155, "Result": 90, "Exercise": 190, "Private note": 125})
+        self.show_history()
+        graph = ttk.Frame(tabs, padding=10)
+        tabs.add(graph, text="Map")
+        row = bar(graph)
+        self.center = ttk.Combobox(row, values=names, state="readonly", width=28)
+        self.center.pack(side="left", padx=(0, 8))
+        self.center.bind("<<ComboboxSelected>>", self.map_topic)
+        button(row, "Follow link", self.follow)
+        button(row, "Remove checked link", self.remove)
+        self.map_text = tk.StringVar(master=w)
+        ttk.Label(graph, textvariable=self.map_text, wraplength=670).pack(fill="x")
+        self.network = tree(graph, {"Relation": 90, "Topic": 175, "Evidence": 130, "Source": 190, "Page": 55})
+        self.network.bind("<Double-1>", lambda e: self.follow())
+        ttk.Label(graph, text="Shared pages suggest related topics. Only links checked under Outline affect the plan.").pack(anchor="w")
+        if self.rows:
+            self.center.set(self.rows[0]["name"])
+        self.map_topic()
         self.schedule()
 
     def render_links(self):
@@ -224,6 +264,10 @@ class Desk:
             edge = (self.prior.get(), self.target.get(), self.evidence.get(), int(self.page.get()))
             self.edges = links(self.private, self.data, edge)
             self.render_links()
+            self.center.set(edge[1])
+            self.map_topic()
+            self.schedule()
+            self.status.set("Saved a checked prerequisite. See Map to explore.")
         except (ValueError, sqlite3.Error) as exc:
             self.status.set(str(exc))
 
@@ -275,7 +319,12 @@ class Desk:
     def detail(self, _event):
         t = self.selected()
         if t:
+            if self.active_question and self.active_question[0] != t["name"]:
+                self.active_question = None
             refs = ", ".join(f"{s} p.{p}" for s, p in t["refs"][:3])
+            if self.active_question:
+                q = self.active_question[1]
+                refs = f'Tracking {q["source"]} Q{q["number"]} • {refs}'
             self.detail_text.set((refs + "   " + self.state.get(t["name"], {}).get("note", ""))[:155])
 
     def copy_prompt(self):
@@ -296,12 +345,16 @@ class Desk:
             return
         event = (t["name"], outcome, date.today().isoformat(), self.note.get())
         try:
-            self.events = history(self.private, event)
+            key = (exercise_key(self.data, self.active_question[1])
+                   if self.active_question and self.active_question[0] == t["name"] else None)
+            self.events = history(self.private, event, exercise=key)
         except (ValueError, OSError, sqlite3.Error) as exc:
             messagebox.showerror("Could not record result", str(exc), parent=self.win)
             return
         self.note.delete(0, "end")
+        self.active_question = None
         self.draw(t["name"])
+        self.show_history()
         self.status.set(f'Recorded {outcome} for {t["name"]}. No automatic sharing.')
         self.schedule()
 
@@ -322,15 +375,140 @@ class Desk:
                       f'{q["start"]}–{q["end"]}. Confirm all data and figures before asking. '
                       'Do not reveal the solution. Wait for my attempt.')
 
-    def schedule(self):
+    def schedule(self, save=False):
         try:
             days, missed = plan(self.data["topics"], self.events, date.today(),
-                                date.fromisoformat(self.exam.get()), int(self.minutes.get()))
+                                date.fromisoformat(self.exam.get()), int(self.minutes.get()), edges=self.edges)
+            if save:
+                settings(self.private, (self.exam.get(), int(self.minutes.get())))
+                self.status.set("Saved exam date and daily budget for this course.")
             lines = [f"10-minute blocks • {len(missed)} topics outside available capacity"]
             if missed:
                 lines.append("No slot: " + ", ".join(missed))
             for day, names in days.items():
                 lines.append(f"{day}   ({len(names) * 10} min)   " + "  /  ".join(names))
             show_text(self.schedule_text, "\n\n".join(lines))
-        except ValueError as exc:
+        except (ValueError, sqlite3.Error) as exc:
             show_text(self.schedule_text, f"Use YYYY-MM-DD and whole minutes. {exc}")
+
+    def show_questions(self, *_):
+        self.exam_table.delete(*self.exam_table.get_children())
+        term = self.exam_filter.get().strip().casefold()
+        for i, q in enumerate(self.questions):
+            words = [q["source"], "Q" + str(q["number"])]
+            for t in q["topics"]:
+                words.extend(self.data["glossary"].get(t, [t]))
+            if term not in " ".join(words).casefold():
+                continue
+            self.exam_table.insert("", "end", iid=str(i), values=(
+                q["source"], q["number"], f'{q["start"]}–{q["end"]}', q["points"] or "—",
+                ", ".join(p[0] for p in q["parts"]),
+                "Candidate" if q.get("answer_candidate") else q.get("match", "—")))
+        visible = self.exam_table.get_children()
+        if visible:
+            self.exam_table.selection_set(visible[0])
+        self.exam_detail()
+
+    def exam_detail(self, event=None):
+        q = self.question()
+        if not q:
+            self.track.set("")
+            self.exam_info.set("No question labels found. Check the original course documents.")
+            return
+        paper = self.data.get("papers", {}).get(q["source"])
+        summary = (f'Paper • {paper["questions"]} questions, {paper["points"]} detected points '
+                   f'across {paper["scored"]} labels, {paper["linked"]} possible solutions. ' if paper else "")
+        parts = ", ".join(f'{label} ({points} pts)' for label, _, points in q.get("part_points", ()))
+        self.exam_info.set(summary + parts + " Verify the year, labels and page ranges.")
+        candidates = sorted(q["topics"], key=lambda t: t not in self.data["glossary"])
+        options = candidates + [t for t in self.names if t not in candidates]
+        self.track.configure(values=options)
+        self.track.set(candidates[0] if candidates else "")
+
+    def start_practice(self, item):
+        name, q = item["topic"]["name"], item["question"]
+        self.filter.set("")
+        self.draw(name)
+        self.active_question = (name, q) if q else None
+        self.detail(None)
+        self.tabs.select(self.topics_panel)
+        self.copy(practice_request(item, self.events))
+        self.status.set(f'{item["reason"]} • {item["level"]} • {name}. Request copied. Record the result after trying.')
+
+    def track_question(self):
+        topic = next((t for t in self.data["topics"] if t["name"] == self.track.get()), None)
+        if topic and self.question():
+            self.start_practice(dict(topic=topic, question=self.question(), level="Practice", reason="Selected question"))
+        else:
+            self.status.set("Select a question and confirm a topic to track.")
+
+    def next(self):
+        item = next_practice(self.data, self.events, self.edges, date.today())
+        if item:
+            self.start_practice(item)
+        else:
+            self.status.set("No reviews due today. Choose a topic to practise independently.")
+
+    def show_history(self):
+        rows = unresolved(self.events) if self.errors_only.get() else self.events
+        self.past.delete(*self.past.get_children())
+        for e in reversed(rows):
+            label = f'{e["source"]} Q{e["number"]} p.{e["page"]}' if e.get("source") else "—"
+            self.past.insert("", "end", iid=str(e["id"]), values=(e["day"], e["topic"], e["outcome"], label, e["note"]))
+        if rows:
+            self.past.selection_set(str(rows[-1]["id"]))
+
+    def retry(self):
+        if not self.past.selection():
+            return
+        row = next(e for e in self.events if str(e["id"]) == self.past.selection()[0])
+        topic = next((t for t in self.data["topics"] if t["name"] == row["topic"]), None)
+        q = next((q for q in self.questions if exercise_key(self.data, q) == event_key(row)), None)
+        if not topic or (event_key(row) and not q):
+            self.status.set("This item belongs to an earlier revision. Check the current source before practising.")
+            return
+        self.start_practice(dict(topic=topic, question=q, level="Guided" if row["outcome"] != "Independent"
+                                 else "Practice", reason="History"))
+
+    def undo(self):
+        if not self.events:
+            return
+        last = max(self.events, key=lambda e: e["id"])
+        if messagebox.askyesno("Undo last attempt", f'Exclude {last["topic"]} • {last["outcome"]} from progress?',
+                               parent=self.win, default="no"):
+            try:
+                self.events = history(self.private, undo_id=last["id"])
+                self.draw(last["topic"])
+                self.show_history()
+                self.schedule()
+            except (ValueError, sqlite3.Error) as exc:
+                self.status.set(str(exc))
+
+    def map_topic(self, event=None):
+        name = self.center.get()
+        self.neighbors = neighborhood(self.data, self.edges, name)
+        self.network.delete(*self.network.get_children())
+        for i, item in enumerate(self.neighbors):
+            self.network.insert("", "end", iid=str(i), values=(
+                item["relation"], item["other"], item["status"], item["source"], item["page"]))
+        self.map_text.set("Study order • " + "  /  ".join([*prerequisites(name, self.edges), name])
+                          + "\n" + " / ".join(self.data["glossary"].get(name, [])))
+
+    def follow(self):
+        if self.network.selection():
+            target = self.neighbors[int(self.network.selection()[0])]["other"]
+            if target in self.names:
+                self.center.set(target)
+                self.map_topic()
+            else:
+                self.status.set("This phrase has no indexed topic. Check the cited text first.")
+
+    def remove(self):
+        if self.network.selection():
+            edge = self.neighbors[int(self.network.selection()[0])]["edge"]
+            if edge and messagebox.askyesno("Remove link", f"Remove {edge[0]} before {edge[1]}?",
+                                            parent=self.win, default="no"):
+                self.edges = links(self.private, self.data, remove=edge)
+                self.render_links()
+                self.map_topic()
+                self.schedule()
