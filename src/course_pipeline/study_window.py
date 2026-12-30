@@ -10,7 +10,7 @@ from tkinter.scrolledtext import ScrolledText
 from .learner import MODES, OUTCOMES, history, progress, priority, plan, prompt, profile, links, prerequisites
 from .learner import settings
 from .ocr_window import PageReview
-from .practice import next_practice, practice_request, exercise_key, event_key, unresolved
+from .practice import current_events, next_practice, practice_request, exercise_key, event_key, unresolved
 from .study_graph import neighborhood
 from .study_search import PageFinder, citation
 
@@ -284,7 +284,7 @@ class Desk:
         self.copy((self.revision / "PROJECT_INSTRUCTIONS.md").read_text(encoding="utf-8"))
 
     def copy_progress(self):
-        self.copy(profile(self.data["topics"], self.events, date.today(), include_notes=self.share_notes.get()))
+        self.copy(profile(self.data["topics"], self.current, date.today(), include_notes=self.share_notes.get()))
 
     def open_folder(self):
         if os.name == "nt":
@@ -294,7 +294,8 @@ class Desk:
             self.status.set(str(self.revision))
 
     def draw(self, selected=None):
-        self.state = progress(self.events)
+        self.current = current_events(self.data, self.events)
+        self.state = progress(self.current)
         self.table.delete(*self.table.get_children())
         self.detail_text.set("")
         self.rows = []
@@ -380,7 +381,7 @@ class Desk:
 
     def schedule(self, save=False):
         try:
-            days, missed = plan(self.data["topics"], self.events, date.today(),
+            days, missed = plan(self.data["topics"], self.current, date.today(),
                                 date.fromisoformat(self.exam.get()), int(self.minutes.get()), edges=self.edges)
             if save:
                 settings(self.private, (self.exam.get(), int(self.minutes.get())))
@@ -435,7 +436,7 @@ class Desk:
         self.active_question = (name, q) if q else None
         self.detail(None)
         self.tabs.select(self.topics_panel)
-        self.copy(practice_request(item, self.events))
+        self.copy(practice_request(item, self.current))
         self.status.set(f'{item["reason"]} • {item["level"]} • {name}. Request copied. Record the result after trying.')
 
     def track_question(self):
@@ -453,7 +454,7 @@ class Desk:
             self.status.set("No reviews due today. Choose a topic to practise independently.")
 
     def show_history(self):
-        rows = unresolved(self.events) if self.errors_only.get() else self.events
+        rows = unresolved(self.current) if self.errors_only.get() else self.events
         self.past.delete(*self.past.get_children())
         for e in reversed(rows):
             label = f'{e["source"]} Q{e["number"]} p.{e["page"]}' if e.get("source") else "—"

@@ -1,3 +1,20 @@
+# 1.0.0rc1 — portable Windows desktop candidate
+
+The following milestones are grouped in one candidate. They are not separate release tags.
+
+| Milestone | Available in this build |
+|---|---|
+| 0.17 | Seven study modes with page references and a local clipboard handoff |
+| 0.18 | Exam and homework filters, point values, subparts and candidate solution locations |
+| 0.19 | Local topic and exercise history, unresolved items and undo |
+| 0.20 | Adaptive practice, checked prerequisite order and saved review budgets |
+| 0.21 | Interactive topic map with cited relationships, separate suggestions and reversible checked links |
+| 0.22 | Opt-in Hebrew and English OCR on a single page with a private proposal |
+
+The x64 ZIP includes a Python runtime and Tk. Saved-course refresh and study need no system Python or model downloads. Use [the saved-course guide](STUDY.md) to upgrade without parsing. The course parser revision and source database schema remain unchanged. The separate private learning database gains additional tables when used.
+
+The index flags potential omissions in alternative saved extractions. Search recognizes additional scheduling acronyms. Search and question matching remain fallible. No automatic grading, chat history access, Project sync or public release is implied. The optional Docling Hebrew plugin is separate from the tested desktop OCR engine.
+
 # 0.16.0 — My courses and manual Project updates
 
 - Browse saved packages, study one course or refresh its saved text. Compare public files with the last manually confirmed upload. Prepare a separate folder of source changes and review removals and settings separately.

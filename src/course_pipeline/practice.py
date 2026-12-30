@@ -1,7 +1,7 @@
 """Select a source-backed exercise and adapt support to voluntary self-reports."""
 from datetime import date
 
-from .learner import prerequisites, priority, progress, prompt
+from .learner import event_key, prerequisites, priority, progress, prompt, unresolved
 
 
 def exercise_key(data, q):
@@ -9,21 +9,14 @@ def exercise_key(data, q):
     return q["source"], doc["sha256"], q["number"], q["start"]
 
 
-def event_key(row):
-    if row.get("source"):
-        return tuple(row[k] for k in ("source", "sha", "number", "page"))
-    return None
-
-
-def unresolved(events):
-    """Retry each missed exercise independently of success on a different paper."""
-    last = {}
-    for row in events:
-        last[event_key(row) or row["topic"]] = row
-    return [row for row in last.values() if row["outcome"] != "Independent"]
+def current_events(data, events):
+    """Keep historical attempts visible without scheduling an obsolete paper."""
+    valid = {exercise_key(data, q) for q in data["questions"] if q["role"] == "question"}
+    return [row for row in events if not event_key(row) or event_key(row) in valid]
 
 
 def next_practice(data, events, edges, today):
+    events = current_events(data, events)
     state = progress(events)
     topics = {t["name"]: t for t in data["topics"]}
     questions = {exercise_key(data, q): q for q in data["questions"] if q["role"] == "question"}

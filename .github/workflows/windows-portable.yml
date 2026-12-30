@@ -35,13 +35,34 @@ jobs:
           New-Item -ItemType Directory -Path $env:DEMO
           python -m venv .venv --system-site-packages
           if ($LASTEXITCODE) { throw 'Demo environment failed' }
-          python -c "from pathlib import Path; import os,pymupdf; d=pymupdf.open(); d.new_page().insert_text((72,72),'Example. Sampling theorem and frequency.'); d.save(Path(os.environ['DEMO']) / 'Lecture 1.pdf')"
+          @'
+          import os
+          from pathlib import Path
+          import pymupdf
+          for number in range(1, 4):
+              with pymupdf.open() as doc:
+                  for page in range(1, 9):
+                      doc.new_page().insert_text((72, 72), f"Example {number}.{page}. Sampling theorem and frequency.")
+                  doc.save(Path(os.environ["DEMO"]) / f"Lecture {number}.pdf")
+          '@ | python -
           if ($LASTEXITCODE) { throw 'Demo preparation failed' }
+          $env:COURSE_TEST_CORPUS = $env:DEMO
+          python -m pytest -q tests/test_corpus_integration.py
+          if ($LASTEXITCODE) { throw 'Synthetic corpus check failed' }
+          $before = (Get-ChildItem -LiteralPath $env:DEMO | Get-FileHash).Hash
           ./scripts/run_pipeline.ps1 -SourceDir $env:DEMO -Backend pymupdf-diagnostic -WithVisualPDF
           ./scripts/run_pipeline.ps1 -SourceDir $env:DEMO -Backend pymupdf-diagnostic -WithVisualPDF -WithKnowledge
           $report = Get-ChildItem -Path data/courses -Filter 'scanning_sources_and_parsing_pending_documents.json' -Recurse
           if (-not $report -or (Get-Content -Raw $report.FullName | ConvertFrom-Json).parsed -ne 0) {
-            throw 'The unchanged demo document was processed again'
+            throw 'The unchanged demo documents were processed again'
+          }
+          $after = (Get-ChildItem -LiteralPath $env:DEMO | Get-FileHash).Hash
+          if (Compare-Object $before $after) { throw 'Original files changed' }
+          python -c "import os,pymupdf; from pathlib import Path; d=pymupdf.open(Path(os.environ['DEMO']) / 'Lecture 2.pdf'); d.new_page().insert_text((72,72),'New example on aliasing.'); d.saveIncr(); d.close()"
+          if ($LASTEXITCODE) { throw 'Could not modify the generated sample' }
+          ./scripts/run_pipeline.ps1 -SourceDir $env:DEMO -Backend pymupdf-diagnostic -WithVisualPDF
+          if ((Get-Content -Raw $report.FullName | ConvertFrom-Json).parsed -ne 1) {
+            throw 'Expected just the modified document to be processed'
           }
       - uses: actions/upload-artifact@v4
         with:

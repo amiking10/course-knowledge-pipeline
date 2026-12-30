@@ -58,8 +58,9 @@ def review(course, revision, source, number, directory, *, manual=False):
         if row is None:
             raise ValueError("Page has changed. Refresh the course.")
         package = read(revision / ("verification.json" if revision == private else "refresh.json")).get("project_package")
-        if package:
-            path = regular(course / "UPLOAD_TO_CHATGPT/course_original_visuals.pdf")
+        archive = course / "UPLOAD_TO_CHATGPT/course_original_visuals.pdf"
+        if package and archive.name in package["files"]:
+            path = regular(archive)
             mapping = regular(path.with_suffix(".manifest.json"))
             fingerprints = package["files"]
             if hash_file(mapping) != fingerprints.get(mapping.name):
@@ -71,10 +72,13 @@ def review(course, revision, source, number, directory, *, manual=False):
             bound = conn.execute("SELECT value FROM course_metadata WHERE key='source_root'").fetchone()
             if not bound:
                 raise ValueError("No verified visual archive or original available.")
-            root = Path(bound[0]).resolve()
-            path = regular(root / source)
+            root = Path(bound[0])
+            if not root.is_absolute() or root.resolve() != root or ".." in Path(source).parts:
+                raise ValueError("Invalid original directory.")
+            path = root / source
             if not path.is_relative_to(root):
                 raise ValueError("Invalid original path.")
+            path = regular(path)
             at, expected, count = number, doc["sha256"], doc["pages"]
     if hash_file(path) != expected:
         raise ValueError("PDF changed. Review the matching saved revision.")

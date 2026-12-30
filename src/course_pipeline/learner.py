@@ -69,6 +69,23 @@ def settings(private, values=None):
         return db.execute("SELECT exam,minutes FROM exam_plan WHERE id=1").fetchone()
 
 
+def event_key(row):
+    if row.get("source"):
+        return tuple(row[k] for k in ("source", "sha", "number", "page"))
+    return None
+
+
+def unresolved(events):
+    """Retry each missed exercise independently of success on a different paper."""
+    last = {}
+    for row in events:
+        key = event_key(row)
+        if key:
+            last[row["topic"]] = None  # A specific attempt supersedes a general report.
+        last[key or row["topic"]] = row
+    return [row for row in last.values() if row and row["outcome"] != "Independent"]
+
+
 def progress(events):
     state = {}
     for e in events:
@@ -85,6 +102,11 @@ def progress(events):
             item["streak"] = 0
             delay = 1
         item.update(last=day, due=day + timedelta(days=delay), outcome=e["outcome"], note=e["note"])
+    # A success on another exercise cannot postpone an outstanding retry.
+    for row in unresolved(events):
+        item = state[row["topic"]]
+        item["due"] = min(item["due"], date.fromisoformat(row["day"]) + timedelta(days=1))
+        item["streak"] = 0
     return state
 
 
@@ -143,7 +165,7 @@ def plan(topics, events, today, exam, minutes, *, edges=()):
     for d in range((exam - today).days):
         day = today + timedelta(days=d)
         for name in list(days[day]):
-            initial = 1 if state.get(name, {}).get("outcome") in OUTCOMES[1:] else 3
+            initial = 1 if name in state and not state[name]["streak"] else 3
             gap = intervals.get(name, initial)
             intervals[name] = min(45, gap * 2)
             target = day + timedelta(days=gap)

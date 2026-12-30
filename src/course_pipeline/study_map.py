@@ -57,6 +57,19 @@ def exam_summary(questions):
     return papers
 
 
+def extraction_gap(primary, secondary):
+    """Flag potentially missing layout content. Both original texts stay intact."""
+    if not secondary:
+        return False
+    if "[NO DOCLING TEXT]" in primary:
+        return True
+    primary = primary.removeprefix("[DOCLING EXTRACTION — UNVERIFIED]")
+    other = secondary.partition("]")[2]
+    a, b = len(primary.split()), len(other.split())
+    return (b >= a + 12 and b >= 1.3 * a) or (
+        len(re.findall(r"\d+", other)) >= len(re.findall(r"\d+", primary)) + 4)
+
+
 def build_study_map(store, entries):
     docs, questions, edges = [], [], []
     terms, observed = defaultdict(set), defaultdict(set)
@@ -80,14 +93,15 @@ def build_study_map(store, entries):
         for page in pages:
             carried = False
             n, body = page["page_no"], page["body"]
+            primary, _, secondary = body.partition("[SECONDARY PYMUPDF EXTRACTION")
             if Path(path).suffix.lower() == ".pdf" and (
+                    extraction_gap(primary, secondary) or
                     (page["flags"] != "[]" and page["backend"] != "archive") or not body.strip()
                     or "\ufffd" in body or "[FORMULA DETECTED" in body):
                 doc["review_pages"].append(n)
             ref = (path, n)
             # Preserve both extractions in the source bundles. Do not count the
             # secondary OCR as a second question or prerequisite declaration.
-            primary, _, secondary = body.partition("[SECONDARY PYMUPDF EXTRACTION")
             if primary.strip().endswith("[NO DOCLING TEXT]") and secondary:
                 primary = secondary.partition("]")[2]
             for word in matches(primary):
@@ -197,6 +211,11 @@ def navigation(data, limit=9500):
         groups[1][1].append(" / ".join(variants))
     for doc in data["documents"]:
         groups[2][1].append(f'{doc["path"]} ({doc["kind"]}, {doc["pages"]} pages)')
+        flagged = doc.get("review_pages", [])
+        if flagged:
+            pages = ", ".join(map(str, flagged[:16]))
+            suffix = f" and {len(flagged)-16} more" if len(flagged) > 16 else ""
+            groups[2][1].append(f"  Check original visuals on pages {pages}{suffix}.")
         for level, title, page in doc["sections"]:
             groups[2][1].append("  " * min(3, level) + f"p.{page} {title}")
     for r in data["relations"]:

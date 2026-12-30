@@ -31,6 +31,13 @@ def build(destination):
                 or name.startswith("src/course_pipeline/") and name.endswith(".py")):
             (app / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, app / name)
+    # The portable build has no development checkout, PowerShell scripts or Git.
+    readme = app / "README.md"
+    guide = readme.read_text(encoding="utf-8").split("## Advanced installation")[0]
+    readme.write_text(guide.rstrip() + "\n", encoding="utf-8")
+    notes = app / "docs/RELEASE_NOTES.md"
+    current = notes.read_text(encoding="utf-8").split("\n# ", 1)[0]
+    notes.write_text(current.rstrip() + "\n", encoding="utf-8")
     return app
 
 

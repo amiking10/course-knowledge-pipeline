@@ -100,9 +100,12 @@ class PageFinder:
             body = row["body"]
             folded = body.casefold()
             focus = next((t for t in terms if t in folded), query)
+            flags = json.loads(row["flags"])
+            if row["page_no"] in doc.get("review_pages", []):
+                flags.insert(0, "check_original_visual")
             hits.append(dict(source=source, page=row["page_no"], excerpt=_excerpt(body, focus),
                              merged_page=offsets[source] + row["page_no"] if source in offsets else None,
-                             flags=json.loads(row["flags"])))
+                             flags=flags))
         return hits
 
 

@@ -70,3 +70,20 @@ def test_local_hebrew_image_only_page(tmp_path, monkeypatch):
     pdf.write_bytes(b"changed")
     with pytest.raises(ValueError, match="changed"):
         review(root, revision, original.name, 2, modeldir)
+
+
+@pytest.mark.skipif(not os.getenv("UNI_OCR_MODELS"), reason="Requires pinned Hebrew OCR weights")
+def test_explicit_manual_review_with_only_the_bound_original(tmp_path, monkeypatch):
+    modeldir = Path(os.environ["UNI_OCR_MODELS"]).resolve()
+    font = Path(os.environ.get("UNI_OCR_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
+    root, original, _ = sample(tmp_path, font)
+    for path in (root / "UPLOAD_TO_CHATGPT").glob("course_original_visuals.*"):
+        path.unlink()
+    revision, _ = refresh(root)
+    monkeypatch.setattr(ocr_window, "PYTHON", Path(sys.executable))
+    monkeypatch.setattr(ocr_window, "DATA", modeldir)
+    result = ocr_window.run_page(root, revision, original.name, 2, True)
+    assert "שלום עולם מבחן מערכות הפעלה" in result
+    original.write_bytes(b"replaced")
+    with pytest.raises(ValueError, match="PDF changed"):
+        review(root, revision, original.name, 2, modeldir, manual=True)
