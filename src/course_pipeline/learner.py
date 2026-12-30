@@ -91,10 +91,13 @@ def plan(topics, events, today, exam, minutes):
         else:
             days[first].append(name)
     # Remaining capacity goes to spaced retrieval, with shorter gaps for mistakes.
+    intervals = {}
     for d in range((exam - today).days):
         day = today + timedelta(days=d)
         for name in list(days[day]):
-            gap = 1 if state.get(name, {}).get("outcome") in OUTCOMES[1:] else 3
+            initial = 1 if state.get(name, {}).get("outcome") in OUTCOMES[1:] else 3
+            gap = intervals.get(name, initial)
+            intervals[name] = min(45, gap * 2)
             target = day + timedelta(days=gap)
             while target < exam and len(days[target]) >= minutes // 10:
                 target += timedelta(days=1)
@@ -110,6 +113,11 @@ def prompt(topic, mode, item=None):
     if item:
         lines.append(f'Self-report: {item["outcome"]} on {item["last"]}; '
                      f'{item["independent"]}/{item["attempts"]} independent attempts.')
+        if mode in ("Practice", "Review"):
+            if not item["streak"]:
+                lines.append("Revisit the first missing step with simpler cues before a new attempt.")
+            else:
+                lines.append("Change the context and ask me to identify the method independently.")
         if item["note"]:
             lines.append("My note: " + item["note"])
     return "\n".join(lines)
@@ -127,3 +135,49 @@ def profile(topics, events, today, limit=12):
     if len(recorded) > limit:
         lines.append(f"{len(recorded) - limit} additional topics remain local.")
     return "\n".join(lines)
+
+
+def links(private, study, edge=None):
+    """Keep human-confirmed prerequisites local. Invalidate citations on source revisions."""
+    path = private / "learning.sqlite3"
+    if path.resolve() != path.absolute() or path.is_symlink():
+        raise ValueError("Use an unlinked private course folder.")
+    if not path.exists() and not edge:
+        return []
+    sources = {d["path"]: d for d in study["documents"]}
+    names = {t["name"] for t in study["topics"]}
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("""CREATE TABLE IF NOT EXISTS prerequisites (
+            prior TEXT, target TEXT, source TEXT, page INTEGER, sha TEXT,
+            PRIMARY KEY(prior,target,source,page,sha))""")
+        existing = [r for r in db.execute("SELECT * FROM prerequisites ORDER BY prior,target,source,page")
+                    if r[0] in names and r[1] in names and sources.get(r[2], {}).get("sha256") == r[4]]
+        if edge:
+            prior, target, source, page = edge
+            if (prior not in names or target not in names or source not in sources or
+                    not 1 <= page <= sources[source]["pages"]):
+                raise ValueError("Choose two indexed topics and a valid original page.")
+            if prior == target or target in prerequisites(prior, existing):
+                raise ValueError("That dependency would form a loop.")
+            db.execute("INSERT OR IGNORE INTO prerequisites VALUES(?,?,?,?,?)",
+                       (prior, target, source, page, sources[source]["sha256"]))
+            existing = sorted(set(existing + [(*edge, sources[source]["sha256"])]))
+    return existing
+
+
+def prerequisites(topic, edges):
+    """Order all known prerequisites before their dependents."""
+    order, seen = [], set()
+
+    def visit(t):
+        if t in seen:
+            return
+        seen.add(t)
+        for previous, target, *_ in edges:
+            if target == t:
+                visit(previous)
+        if t != topic:
+            order.append(t)
+
+    visit(topic)
+    return order

@@ -72,6 +72,8 @@ def import_saved_text(upload, store):
     index, contents = read_prior_export(upload)
     for path in sorted(upload.glob("course_sources_*.md")):
         text = path.read_text(encoding="utf-8")
+        if re.search(r"^\[fragment \d+/\d+\]", text, re.MULTILINE):
+            raise ValueError("Fragmented export. Refresh from the saved course database instead.")
         if not HEADER.match(text) or text.count("## Source: ") != len(list(HEADER.finditer(text))):
             raise ValueError("Unrecognized saved page header.")
         for m in HEADER.finditer(text):

@@ -111,7 +111,7 @@ def test_topic_phrases_are_course_evidence_not_hardcoded(tmp_path):
         assert 'constellation diagram' in terms
         assert 'פסיקות' not in terms
         make_index(store,tmp_path/'index')
-        assert 'quadrature amplitude modulation' in (tmp_path/'index'/'COURSE_INDEX.md').read_text()
+        assert 'quadrature amplitude modulation' in (tmp_path/'index'/'COURSE_INDEX.md').read_text(encoding='utf-8')
 
 
 def test_topic_ranges_keep_gaps_and_aliases_and_find_identifiers(tmp_path):

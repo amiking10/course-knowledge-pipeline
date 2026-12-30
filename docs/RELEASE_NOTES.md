@@ -1,3 +1,11 @@
+# 0.15.0 — saved courses and study desk
+
+- Refresh multiple saved courses without running PDF, Office or OCR parsers. Keep backups and stage separate outputs. No change to the source database schema or parser revision.
+- Find topics using course-backed bilingual hints, headings, possible exam links and page references.
+- Record self-assessments and checked prerequisites locally, build a capacity-limited plan and copy mode-specific requests to ChatGPT.
+- Measure evidence coverage alongside Hit@K and MRR. The semantic benchmark and flagged-page Hebrew OCR proposal require separate opt-in extras.
+- See [Study and recovery](STUDY.md) for upgrade options and limits.
+
 # 0.14.0 — Windows course builder
 
 - Open `START_UNIVERSE.cmd` from a complete extracted ZIP or Git checkout. Select a folder, run initial setup, prepare or refresh a course, inspect the quality report, open the upload folder and copy the Project instructions.

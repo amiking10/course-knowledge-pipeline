@@ -185,3 +185,104 @@ def test_window_roundtrip(tmp_path):
         assert "10-minute" in desk.schedule_text.get("1.0", "end")
     finally:
         ui.destroy()
+
+
+def test_checked_prerequisites_and_invalidations(tmp_path):
+    from course_pipeline.learner import links, prerequisites
+    root = course(tmp_path)
+    private = root / "INTERNAL"
+    data = json.loads((refresh(root)[0] / "STUDY_MAP.json").read_text(encoding="utf-8"))
+    a, b, c = [t["name"] for t in data["topics"][:3]]
+    ref = ("Lecture 1.pptx", 2)
+    links(private, data, (a, b, *ref))
+    edges = links(private, data, (b, c, *ref))
+    assert prerequisites(c, edges) == [a, b]
+    with pytest.raises(ValueError, match="loop"):
+        links(private, data, (c, a, *ref))
+    with pytest.raises(ValueError, match="valid original page"):
+        links(private, data, (a, c, ref[0], 50))
+    data["documents"][-1]["sha256"] = "changed"
+    assert not links(private, data)
+
+
+def test_optional_ocr_is_one_flagged_page_and_private(tmp_path):
+    import pymupdf
+    from course_pipeline.hebrew_review import propose
+    root = tmp_path / "course"
+    db = root / "INTERNAL/course.sqlite3"
+    source = tmp_path / "original"
+    source.mkdir()
+    path = source / "lecture.pdf"
+    with pymupdf.open() as doc:
+        doc.new_page()
+        doc.new_page()
+        doc.save(path)
+    with Store(db) as s:
+        s.scan(source)
+        row = s.sources()[0]
+        s.save_pages(row["source_id"], [Page(1, "abc", [], [], "hybrid"),
+                     Page(2, "", [], ["empty_text"], "hybrid")], "hybrid", row["sha256"])
+    original = db.read_bytes(), path.read_bytes()
+    seen = []
+
+    def recognize(p):
+        assert p.is_file() and p.suffix == ".png"
+        seen.append(p)
+        return "טקסט לבדיקה"
+
+    with pytest.raises(ValueError, match="flagged"):
+        propose(root, path.name, 1, recognize=recognize)
+    result = propose(root, path.name, 2, recognize=recognize)
+    assert result.parent == db.parent and len(seen) == 1 and not seen[0].exists()
+    assert json.loads(result.read_text(encoding="utf-8"))["page"] == 2
+    assert original == (db.read_bytes(), path.read_bytes())
+
+
+def test_offline_launcher_worker(tmp_path):
+    from queue import Queue
+    import runpy
+    root = course(tmp_path)
+    ui = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/desktop.py"))
+    app = ui["Window"].__new__(ui["Window"])
+    app.queue = Queue()
+    app.refresh_worker(tmp_path)
+    assert app.queue.get()[0] == "progress"
+    kind, result, errors = app.queue.get()
+    assert kind == "refreshed" and root in result and not errors
+
+
+def test_semantic_benchmark_reuses_opt_in_model(tmp_path, monkeypatch):
+    from course_pipeline.cli import main
+    from types import SimpleNamespace
+    root = course(tmp_path)
+    calls = []
+
+    class Fake:
+        def __init__(self, model):
+            calls.append(model)
+
+        def encode(self, texts, **kwargs):
+            return [[1., 0.] if "Deadlock" in s else [0., 1.] for s in texts]
+
+    monkeypatch.setitem(sys.modules, "sentence_transformers", SimpleNamespace(SentenceTransformer=Fake))
+    cases = tmp_path / "cases.json"
+    cases.write_text(json.dumps([dict(question="Deadlock", expected=[dict(source="Exam 2025A.pdf", page=1)])] * 2))
+    result = main(["--db", str(root / "INTERNAL/course.sqlite3"), "benchmark", str(cases),
+                   "--semantic", "--cache", str(tmp_path / "cache")])
+    assert len(calls) == 1 and result["complete_evidence_at_k"] == 1
+
+
+def test_full_desktop_workflow_keeps_db_backup(tmp_path):
+    import pymupdf
+    from course_pipeline.desktop_runner import prepare
+    root = tmp_path / "out"
+    source = tmp_path / "input"
+    source.mkdir()
+    with pymupdf.open() as doc:
+        doc.new_page().insert_text((60, 72), "Context switch and scheduling")
+        doc.save(source / "a.pdf")
+    prepare(source, root, backend="pymupdf-diagnostic")
+    assert "0 parsed" in prepare(source, root)
+    backups = list((root / "INTERNAL").glob("before-update-*/course.sqlite3"))
+    with Store(backups[0]) as store:
+        assert len(store.sources()) == 1

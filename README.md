@@ -2,7 +2,16 @@
 
 **Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE prepares study materials locally on Windows. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
 
-**Status:** 0.14.0 development build on `main`. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+**Status:** 0.15.0 development build. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+
+## Already processed courses?
+
+1. Extract this version into its own folder. Keep the previous installation and close its windows.
+2. Double-click **START_UNIVERSE.cmd**. Click **Refresh saved courses** and select the old UNI-VERSE program folder. Selecting its `data/courses` directory or a single saved course also works.
+3. Choose **Study selected course**. Confirm the source and page counts. This route reads a saved SQLite snapshot or a complete exported Markdown package. It never runs a parser, checks for new lectures, downloads models or modifies the existing upload.
+4. For a matching, already uploaded Project, use **Show index** to locate the new `COURSE_INDEX.md`. Replace just that source and use **Copy instructions** to update Project Instructions. Retain any personal preferences. Do not upload the private directory or its backup.
+
+Use **Study** to reopen a saved course later. Read the [study and recovery guide](docs/STUDY.md) for progress, backups, and what to do when a course is skipped.
 
 ## Start here — double-click on Windows
 
@@ -12,7 +21,7 @@
 4. Click **Prepare or update course**. Setup and model downloads run automatically on first use. Allow time and disk space for the initial installation. No Git, console input or API key is needed. Keep the window open and avoid running another update simultaneously.
 5. Once verified, open **Quality report**, review flagged pages, then **Open upload folder**. Upload its contents to the matching ChatGPT Project. Click **Copy instructions** and paste into that Project's Instructions. ChatGPT upload and replacement are manual.
 
-To add lectures, select the same folder and run again. Normal mode checks for changes and reuses cached documents. **Use saved text only** explicitly prevents parsing. This mode requires the local database and unchanged originals. Missing, changed or removed files stop the refresh. It can still rebuild the visual PDF from original files.
+To add lectures, select the same folder, clear **Use saved text only** and run again. Existing databases default to saved text in the desktop app. Normal mode checks for changes and reuses cached documents. **Use saved text only** explicitly prevents parsing. This mode requires the local database and unchanged originals. Missing, changed or removed files stop the refresh. It can still rebuild the visual PDF from original files.
 
 Use **Install / repair** for setup problems and **Open log** for local details. Keep the log private. Stage progress indicates work completed, not time remaining. Wait for verification before uploading. If a file is locked, close it and retry. The previous generated outputs are kept under `INTERNAL/previous-*` for recovery, which consumes disk space. The database is updated incrementally during a normal run.
 

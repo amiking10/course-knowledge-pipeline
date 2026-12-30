@@ -7,7 +7,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from tkinter.scrolledtext import ScrolledText
 
-from .learner import MODES, OUTCOMES, history, progress, priority, plan, prompt, profile
+from .learner import MODES, OUTCOMES, history, progress, priority, plan, prompt, profile, links, prerequisites
 
 
 def tree(parent, columns, height=11):
@@ -48,6 +48,7 @@ class Desk:
         self.private, self.revision = course / "INTERNAL", revision
         self.data = json.loads((revision / "STUDY_MAP.json").read_text(encoding="utf-8"))
         self.events = history(self.private)
+        self.edges = links(self.private, self.data)
         self.win = w = tk.Toplevel(root)
         w.title(f"UNI-VERSE  /  {course.name}")
         w.minsize(750, 545)
@@ -55,7 +56,7 @@ class Desk:
         box.pack(fill="both", expand=True)
         top = bar(box)
         ttk.Label(top, text=course.name[:30], font=("Segoe UI", 15, "bold")).pack(side="left", padx=(0, 20))
-        button(top, "Open index folder", self.open_folder)
+        button(top, "Show index", self.open_folder)
         button(top, "Copy instructions", self.copy_instructions)
         button(top, "Copy progress", self.copy_progress)
         self.status = tk.StringVar(value="Local only. Verify all page links. Record your own results after practice.")
@@ -105,7 +106,23 @@ class Desk:
         button(row, "Copy practice request", self.copy_question)
         button(row, "Show possible solution location", self.reveal)
 
-        view = ScrolledText(outline, width=82, height=18, wrap="word", font=("Segoe UI", 10))
+        ttk.Label(outline, text="Record a prerequisite only after checking both topics on the cited original page.").pack(anchor="w")
+        row = bar(outline)
+        names = sorted(t["name"] for t in self.data["topics"])
+        self.prior = ttk.Combobox(row, values=names, state="readonly", width=26)
+        self.target = ttk.Combobox(row, values=names, state="readonly", width=26)
+        self.prior.pack(side="left")
+        ttk.Label(row, text="  before  ").pack(side="left")
+        self.target.pack(side="left")
+        row = bar(outline)
+        self.evidence = ttk.Combobox(row, values=[d["path"] for d in self.data["documents"]],
+                                     state="readonly", width=37)
+        self.evidence.pack(side="left")
+        ttk.Label(row, text="  Page ").pack(side="left")
+        self.page = ttk.Entry(row, width=5)
+        self.page.pack(side="left", padx=(0, 6))
+        button(row, "Save checked link", self.add_link)
+        view = ScrolledText(outline, width=82, height=12, wrap="word", font=("Segoe UI", 10))
         view.pack(expand=True, fill="both")
         lines = ["Textual links to check in the source"]
         for r in self.data["relations"]:
@@ -115,7 +132,8 @@ class Desk:
         for d in self.data["documents"]:
             lines.append(f'\n{d["path"]}   /   {d["kind"]}   /   {d["pages"]} pages')
             lines.extend("   " * level + f"p.{n}  {title}" for level, title, n in d["sections"])
-        show_text(view, "\n".join(lines))
+        self.outline, self.lines = view, lines
+        self.render_links()
 
         row = bar(calendar)
         ttk.Label(row, text="Exam date").pack(side="left")
@@ -132,6 +150,18 @@ class Desk:
         self.schedule_text.pack(fill="both", expand=True)
         self.schedule()
 
+    def render_links(self):
+        checked = [f"{a} → {b}  |  {s} p.{p}" for a, b, s, p, _ in self.edges]
+        show_text(self.outline, "\n".join(["Your checked links", *checked, "", *self.lines]))
+
+    def add_link(self):
+        try:
+            edge = (self.prior.get(), self.target.get(), self.evidence.get(), int(self.page.get()))
+            self.edges = links(self.private, self.data, edge)
+            self.render_links()
+        except (ValueError, sqlite3.Error) as exc:
+            self.status.set(str(exc))
+
     def copy(self, text):
         self.win.clipboard_clear()
         self.win.clipboard_append(text)
@@ -145,7 +175,8 @@ class Desk:
 
     def open_folder(self):
         if os.name == "nt":
-            os.startfile(self.revision)
+            import subprocess
+            subprocess.Popen(["explorer.exe", "/select,", str(self.revision / "COURSE_INDEX.md")])
         else:
             self.status.set(str(self.revision))
 
@@ -184,7 +215,14 @@ class Desk:
     def copy_prompt(self):
         t = self.selected()
         if t:
-            self.copy(prompt(t, self.mode.get(), self.state.get(t["name"])))
+            req = prompt(t, self.mode.get(), self.state.get(t["name"]))
+            path = prerequisites(t["name"], self.edges)
+            if path:
+                req += "\nCheck my prerequisite notes first: " + ", ".join(path)
+                for a, b, s, p, _ in self.edges:
+                    if b in path or b == t["name"]:
+                        req += f"\n{a} before {b}: {s} p.{p}"
+            self.copy(req)
 
     def record(self, outcome):
         t = self.selected()
