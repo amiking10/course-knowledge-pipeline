@@ -52,7 +52,8 @@ def build_study_map(store, entries):
         path = s["relative_path"]
         kind = document_kind(path)
         pages = store.pages(s["source_id"])
-        doc = dict(path=path, sha256=s["sha256"], kind=kind, pages=len(pages), sections=[])
+        doc = dict(path=path, source_id=s["source_id"], sha256=s["sha256"],
+                   kind=kind, pages=len(pages), sections=[])
         docs.append(doc)
         current = None
         for page in pages:

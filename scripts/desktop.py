@@ -127,6 +127,7 @@ class Window:
         self.queue = Queue()
         self.busy = False
         self.result = self.source = None
+        self.refreshed = None
         root.title("UNI-VERSE  |  Course builder")
         root.configure(bg=PAPER)
         root.resizable(True, False)
@@ -192,6 +193,11 @@ class Window:
         value = self.dialog.askdirectory(title="Select the previous UNI-VERSE folder or data/courses", mustexist=True)
         if not value:
             return
+        # Results and upload actions from a different course must not stay active.
+        self.result = self.source = self.refreshed = None
+        self.saved.set(False)
+        self.path.config(text="No course selected", fg=MUTED)
+        self.caption.config(text="After verification")
         self.busy = True
         self.controls()
         self.bar.config(mode="indeterminate")
@@ -245,6 +251,9 @@ class Window:
 
     def open_study(self):
         from course_pipeline.saved_courses import recent_study
+        if self.refreshed:
+            self.show_saved(*self.refreshed)
+            return
         if self.result:
             course = self.result
         else:
@@ -270,16 +279,18 @@ class Window:
         if not value:
             return
         try:
-            destination(value)
+            target = destination(value)
         except (OSError, ValueError, sqlite3.Error) as exc:
             self.alert.showerror("Cannot select this course", str(exc))
             return
         self.source, self.result = Path(value), None
-        self.saved.set((destination(value) / "INTERNAL/course.sqlite3").is_file())
+        self.refreshed = None
+        self.saved.set((target / "INTERNAL/course.sqlite3").is_file())
         self.path.config(text=value if len(value) <= 46 else "…" + value[-45:], fg=INK)
         self.bar["value"] = 0
         self.status.config(text="Existing course. Saved-text mode enabled." if self.saved.get() else
-                           "New course. Documents will be processed.", fg=MUTED)
+                           "No saved database here. Prepare will process documents. For an older "
+                           "installation, use Refresh saved courses first.", fg=MUTED)
         self.caption.config(text="After verification")
         self.controls()
 
@@ -317,7 +328,9 @@ class Window:
                 self.bar.stop()
                 self.bar.config(mode="determinate", value=0 if kind == "error" else 100)
                 if kind == "refreshed":
-                    self.status.config(text=f"{len(value)} ready   /   {len(msg)} skipped   /   0 parsed", fg=TEAL)
+                    self.refreshed = (value, msg) if value else None
+                    self.status.config(text=f"{len(value)} ready   /   {len(msg)} skipped   /   0 parsed",
+                                       fg="#a22b24" if msg else TEAL)
                     self.show_saved(value, msg)
                 elif kind == "error":
                     self.status.config(text=msg[:280], fg="#a22b24")

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -10,7 +11,7 @@ from contextlib import closing
 from pathlib import Path
 
 from .cli import main as cli
-from .core import Store
+from .core import Store, hash_file
 from .saved_courses import snapshot
 from .exporter import export_project
 from .knowledge import build_knowledge
@@ -27,11 +28,43 @@ def progress(percent, message):
     print(f"@stage {percent} {message}", flush=True)
 
 
-def publish(stage, course):
+def _db_identity(db):
+    """Desktop publication moves closed databases only, never a live journal."""
+    if any(Path(str(db) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
+        raise ValueError("Close other course tools and finish database recovery before updating.")
+    return hash_file(db) if db.exists() else "new"
+
+
+def _candidate(db, source, backend, stage):
+    """Resume only a build made from the same verified database and source folder."""
+    identity = _db_identity(db)
+    key = hashlib.sha256(json.dumps([identity, str(source), backend]).encode()).hexdigest()[:24]
+    pending = db.with_name(f"retry-{key}.sqlite3")
+    if pending.resolve() != pending or pending.is_symlink() or (
+            pending.exists() and (not pending.is_file() or pending.stat().st_nlink != 1)):
+        raise ValueError("Use a regular, unlinked pending database.")
+    if pending.exists():
+        progress(5, "Resuming the previous attempt and checking for changed files")
+    elif db.exists():
+        # A failed snapshot must not be accepted as a resumable database.
+        copy = stage / "snapshot.sqlite3"
+        snapshot(db, copy)
+        copy.rename(pending)
+    return pending, identity
+
+
+def publish(stage, course, *, candidate=None, identity=None):
     """Move previous outputs into private storage and roll back failed moves."""
     internal = course / "INTERNAL"
     targets = [(p, internal / p.name) for p in (stage / "INTERNAL").iterdir()]
     targets.append((stage / "UPLOAD_TO_CHATGPT", course / "UPLOAD_TO_CHATGPT"))
+    if candidate is not None:
+        live = internal / "course.sqlite3"
+        if _db_identity(live) != identity:
+            raise ValueError("The saved course changed during preparation. Close other writers and retry.")
+        if _db_identity(candidate) == "new":
+            raise ValueError("The pending database is missing.")
+        targets.append((candidate, live))
     previous = Path(tempfile.mkdtemp(dir=internal, prefix="previous-"))
     moved = []
     try:
@@ -40,6 +73,8 @@ def publish(stage, course):
                 raise ValueError("Choose a course output without linked files.")
             old = previous / target.name
             if target.exists():
+                if new == candidate:
+                    old = Path(tempfile.mkdtemp(dir=internal, prefix="before-update-")) / target.name
                 target.rename(old)
             moved.append((new, target, old))
             new.rename(target)
@@ -67,6 +102,7 @@ def prepare(source, course, *, cache_only=False, backend="hybrid"):
         stage = Path(tmp)
         upload, work = stage / "UPLOAD_TO_CHATGPT", stage / "INTERNAL"
         work.mkdir()
+        candidate = identity = None
         progress(3, "Checking saved course files")
         if db.exists():
             with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as original:
@@ -87,10 +123,8 @@ def prepare(source, course, *, cache_only=False, backend="hybrid"):
                     raise ValueError("Files or cache changed. Turn off saved-text mode to update this course.")
                 parsed, reused = 0, scan["unchanged"]
         else:
-            if db.exists():
-                # Retain a recovery point even if the next parse or verification fails.
-                recovery = Path(tempfile.mkdtemp(dir=private, prefix="before-update-"))
-                snapshot(db, recovery / db.name)
+            candidate, identity = _candidate(db, source, backend, stage)
+            db = candidate
             progress(8, "Reading new or changed documents")
             result = cli(["--db", str(db), "--brief", "--report-file", str(work / "parse.json"),
                           "parse", str(source), "--backend", backend, "--progress"])
@@ -121,7 +155,7 @@ def prepare(source, course, *, cache_only=False, backend="hybrid"):
             if not gate["passed"]:
                 raise ValueError("Verification failed. " + " ".join(gate["errors"][:2]))
         (work / "verification.json").write_text(json.dumps(gate, indent=2), encoding="utf-8")
-        publish(stage, course)
+        publish(stage, course, candidate=candidate, identity=identity)
         summary = (f"{report['total_pages']} pages   /   {parsed} parsed   /   {reused} reused"
                    f"   /   {report['summary']['action_required_pages']} need review")
         progress(100, summary)

@@ -98,6 +98,48 @@ def test_bad_courses_do_not_stop_healthy_neighbors(tmp_path, damage):
     assert not list((bad / "INTERNAL").glob("study-*"))
 
 
+def test_long_split_page_preserves_mixed_text_and_formula_boundaries(tmp_path):
+    from course_pipeline.import_export import read_prior_export
+    text = ("נוסחה  \n\nx(t) + Σ_{i=1}^{n} a_i  \n" * 130).strip()
+    root = course(tmp_path, documents={"Signals.pdf": [text, "Final page"]})
+    upload = root / "UPLOAD_TO_CHATGPT"
+    db = root / "INTERNAL/course.sqlite3"
+    with Store(db) as store:
+        export_project(store, upload, max_chars=1000)
+    assert len(list(upload.glob("course_sources_*.md"))) >= 4
+    for bundle in upload.glob("course_sources_*.md"):
+        bundle.write_bytes(bundle.read_text(encoding="utf-8").replace("\n", "\r\n").encode())
+    assert read_prior_export(upload)[1] == {("Signals.pdf", 1): text, ("Signals.pdf", 2): "Final page"}
+    assert refresh(root)[1]["pages"] == 2
+    db.unlink()
+    assert refresh(root)[1]["parsed"] == 0
+
+
+@pytest.mark.parametrize("damage", ["missing", "duplicate", "total", "source", "truncated"])
+def test_incomplete_or_mislabelled_fragments_block_publication(tmp_path, damage):
+    root = course(tmp_path, documents={"Lecture.pdf": ["long formula  " * 260]})
+    upload = root / "UPLOAD_TO_CHATGPT"
+    db = root / "INTERNAL/course.sqlite3"
+    with Store(db) as store:
+        export_project(store, upload, max_chars=1000)
+    db.unlink()
+    bundles = sorted(upload.glob("course_sources_*.md"))
+    second = bundles[1]
+    if damage == "missing":
+        second.unlink()
+    elif damage == "duplicate":
+        second.write_bytes(bundles[0].read_bytes())
+    elif damage == "truncated":
+        bundles[-1].unlink()
+    else:
+        raw = second.read_text(encoding="utf-8")
+        old, new = ("fragment 2/", "fragment 2/8") if damage == "total" else ("| id ", "| id x")
+        second.write_text(raw.replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="fragment|page ID"):
+        refresh(root)
+    assert not list((root / "INTERNAL").glob("study-*"))
+
+
 def test_structure_and_exam_links(tmp_path):
     root = course(tmp_path)
     rev, _ = refresh(root)
@@ -137,6 +179,59 @@ def test_bilingual_and_groups(tmp_path):
     assert not score(dict(question="q", expected=pages), pages[:2])["complete"]
 
 
+@pytest.mark.parametrize("source", ["database", "archive", "live"])
+def test_page_search_is_local_bilingual_and_scoped(tmp_path, monkeypatch, source):
+    from course_pipeline.study_search import PageFinder, citation
+    from course_pipeline.topic_index import make_index
+    root = course(tmp_path, documents={
+        "Lecture.pptx": ["Introduction\n" + "abc " * 225 + "Context switching on interrupt",
+                         "תיאור של מעטפת מרוכבת עבור אות נתון"],
+        "Other.pdf": ["Example"]})
+    db = root / "INTERNAL/course.sqlite3"
+    if source == "archive":
+        db.unlink()
+    if source == "live":
+        revision = db.parent
+        with Store(db) as s:
+            make_index(s, revision)
+    else:
+        revision, _ = refresh(root)
+    data = json.loads((revision / "STUDY_MAP.json").read_text(encoding="utf-8"))
+    history(db.parent, ("Topic", "Hint", "2026-01-01", "confidential"))
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    monkeypatch.setattr(parsers, "parse", lambda *a: pytest.fail("unexpected parsing"))
+    monkeypatch.setitem(sys.modules, "sklearn", None)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+    finder = PageFinder(root, revision, data)
+    try:
+        hit = finder.search("מה קורה בהחלפת הקשר?")[0]
+        assert "Context switching" in hit["excerpt"] and len(hit["excerpt"]) <= 600
+        assert "Lecture.pptx • original page 1" in citation(hit)
+        assert "Unverified" in citation(hit)
+        assert ("archived_text_unverified" in citation(hit)) == (source == "archive")
+        assert finder.search("complex envelope")[0]["page"] == 2
+        assert not finder.search("confidential") and not finder.search('""')
+        assert not finder.search("unknown") and not finder.search(" ")
+        data["documents"][0]["sha256"] = "wrong"
+        with pytest.raises(ValueError, match="different course revision"):
+            finder.search("context switch")
+    finally:
+        finder.close()
+    assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+
+
+def test_search_declines_a_replaced_archive(tmp_path):
+    from course_pipeline.study_search import PageFinder
+    root = course(tmp_path)
+    (root / "INTERNAL/course.sqlite3").unlink()
+    revision, _ = refresh(root)
+    data = json.loads((revision / "STUDY_MAP.json").read_text(encoding="utf-8"))
+    bundle = root / "UPLOAD_TO_CHATGPT/course_sources_001.md"
+    bundle.write_bytes(bundle.read_bytes().replace(b"Deadlock", b"altered"))
+    with pytest.raises(ValueError, match="export changed"):
+        PageFinder(root, revision, data).search("altered")
+
+
 def test_private_schedule_and_history(tmp_path):
     today = date(2026, 12, 30)
     root = course(tmp_path)
@@ -148,8 +243,10 @@ def test_private_schedule_and_history(tmp_path):
         if outcome == "Independent":
             assert r["streak"] == 1
     assert r["streak"] == 0 and r["due"] == today + timedelta(days=1)
-    assert "mistake" in profile(topics, events, today)
-    assert "mistake" in prompt(topics[0], "Review", r)
+    assert "mistake" not in profile(topics, events, today)
+    assert "mistake" not in prompt(topics[0], "Review", r)
+    assert "mistake" in profile(topics, events, today, include_notes=True)
+    assert "mistake" in prompt(topics[0], "Review", r, include_notes=True)
     days, missed = plan(topics, events, today, today + timedelta(days=2), 40)
     assert len(missed) == 4 and max(map(len, days.values())) == 4
     assert all(d < today + timedelta(days=2) for d in days)
@@ -176,7 +273,23 @@ def test_window_roundtrip(tmp_path):
         desk.note.insert(0, "remember")
         desk.record("Hint")
         desk.copy_prompt()
+        assert "remember" not in ui.clipboard_get()
+        desk.share_notes.set(True)
+        desk.copy_prompt()
         assert "remember" in ui.clipboard_get()
+        desk.copy_progress()
+        assert "remember" not in ui.clipboard_get()
+        desk.share_notes.set(True)
+        desk.copy_progress()
+        assert "remember" in ui.clipboard_get() and not desk.share_notes.get()
+        panel = desk.search_panel
+        panel.query.insert(0, "קיפאון")
+        panel.search()
+        panel.copy_button.invoke()
+        assert "Deadlock" in ui.clipboard_get() and "original page" in ui.clipboard_get()
+        panel.query.delete(0, "end")
+        panel.search()
+        assert not panel.hits and panel.copy_button.instate(["disabled"])
         desk.copy_question()
         assert "question 1" in ui.clipboard_get()
         desk.reveal()

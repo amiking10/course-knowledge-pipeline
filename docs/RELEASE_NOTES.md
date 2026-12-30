@@ -1,3 +1,10 @@
+# 0.15.1 — saved-page search and recoverable desktop updates
+
+- Find page excerpts in English or Hebrew with local SQLite search. Copy one excerpt with its source, original page and review flags. Private notes require a one-time opt-in for copying.
+- Keep the active database and upload together when a desktop update fails. Retry completed work against the same database, source root and backend. Clear unrelated upload controls when switching to a saved course.
+- Reassemble long pages split across complete native Markdown bundles. Validate piece order and identity. Check archive fingerprints on first search.
+- The parser revision and database schema remain unchanged. See [Study and recovery](STUDY.md).
+
 # 0.15.0 — saved courses and study desk
 
 - Refresh multiple saved courses without running PDF, Office or OCR parsers. Keep backups and stage separate outputs. No change to the source database schema or parser revision.

@@ -137,14 +137,18 @@ class Store:
         return self.conn.execute('SELECT * FROM pages WHERE source_id=? ORDER BY page_no',(sid,)).fetchall()
 
     def search(self, query: str, limit: int=10):
-        # FTS5 MATCH syntax may contain operators. Quote each token to treat input as text.
-        tokens = [t.replace('"','') for t in query.split() if t.replace('"','')]
-        if not tokens: return []
-        expr = ' OR '.join('"' + t + '"' for t in tokens)
-        return self.conn.execute('''SELECT p.source_id,p.page_no,p.body,s.relative_path,
-           bm25(pages_fts) AS rank FROM pages_fts
-           JOIN pages p ON p.source_id=pages_fts.source_id AND p.page_no=pages_fts.page_no
-           JOIN sources s ON s.source_id=p.source_id
-           WHERE pages_fts MATCH ? AND s.state='active'
-           AND s.last_parsed_hash=s.sha256
-           ORDER BY rank LIMIT ?''',(expr,limit)).fetchall()
+        return search_rows(self.conn, query.split(), limit)
+
+
+def search_rows(conn, phrases, limit):
+    """Quote literal FTS5 phrases. Can run on a read-only study snapshot."""
+    tokens = [t.replace('"','') for t in phrases if t.replace('"','')]
+    if not tokens: return []
+    expr = ' OR '.join('"' + t + '"' for t in tokens)
+    return conn.execute('''SELECT p.source_id,p.page_no,p.body,s.relative_path,
+       bm25(pages_fts) AS rank, p.flags, s.sha256 FROM pages_fts
+       JOIN pages p ON p.source_id=pages_fts.source_id AND p.page_no=pages_fts.page_no
+       JOIN sources s ON s.source_id=p.source_id
+       WHERE pages_fts MATCH ? AND s.state='active'
+       AND s.last_parsed_hash=s.sha256
+       ORDER BY rank, s.relative_path, p.page_no LIMIT ?''',(expr,limit)).fetchall()

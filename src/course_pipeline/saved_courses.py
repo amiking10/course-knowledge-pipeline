@@ -12,7 +12,7 @@ from pathlib import Path, PureWindowsPath
 
 from .core import Store, Page, hash_file
 from .exporter import export_project
-from .import_export import HEADER, read_prior_export
+from .import_export import read_prior_export
 from .project_instructions import write_project_instructions
 from .topic_index import make_index
 
@@ -52,6 +52,9 @@ def _validate_manifest(rows):
         raise ValueError("Missing saved sources.")
     ids, names = set(), set()
     for row in rows:
+        if not isinstance(row, dict) or not all(isinstance(row.get(k), str)
+                                               for k in ("source_path", "source_id", "source_sha256")):
+            raise ValueError("Invalid saved source metadata. Keep the previous package.")
         name, sid = row["source_path"], row["source_id"]
         if (not name or PureWindowsPath(name).anchor or ".." in PureWindowsPath(name).parts
                 or "\n" in name or "\r" in name or name in names or sid in ids
@@ -63,6 +66,13 @@ def _validate_manifest(rows):
         ids.add(sid)
 
 
+def archive_identity(upload):
+    files = [upload / "manifest.json", *sorted(upload.glob("course_sources_*.md"))]
+    if any(f.resolve() != f or f.is_symlink() for f in files):
+        raise ValueError("Choose an archive without redirected files.")
+    return {f.name: hash_file(f) for f in files}
+
+
 def import_saved_text(upload, store):
     """Restore page text only into an empty, temporary index for archive-only users."""
     if store.sources():
@@ -70,15 +80,6 @@ def import_saved_text(upload, store):
     rows = json.loads((upload / "manifest.json").read_text(encoding="utf-8"))
     _validate_manifest(rows)
     index, contents = read_prior_export(upload)
-    for path in sorted(upload.glob("course_sources_*.md")):
-        text = path.read_text(encoding="utf-8")
-        if re.search(r"^\[fragment \d+/\d+\]", text, re.MULTILINE):
-            raise ValueError("Fragmented export. Refresh from the saved course database instead.")
-        if not HEADER.match(text) or text.count("## Source: ") != len(list(HEADER.finditer(text))):
-            raise ValueError("Unrecognized saved page header.")
-        for m in HEADER.finditer(text):
-            if index[m[1]]["source_id"] != m[3]:
-                raise ValueError("Saved page ID does not match the manifest.")
     for name, row in index.items():
         sid, sha = row["source_id"], row["source_sha256"]
         store.conn.execute("INSERT INTO sources(source_id,relative_path,sha256,byte_size,ext,state) "
@@ -110,7 +111,10 @@ def validate_snapshot(store, upload, tmp):
         (tmp / n).read_text(encoding="utf-8") != (upload / n).read_text(encoding="utf-8")
         for n in names
     ):
-        raise ValueError("The saved text differs from the database. Keep both copies and review them.")
+        # Older exports may have used another bundle size. Compare every
+        # reconstructed page, retaining the same identity and provenance checks.
+        if read_prior_export(tmp) != read_prior_export(upload):
+            raise ValueError("The saved text differs from the database. Keep both copies and review them.")
 
 
 def refresh(course):
@@ -123,7 +127,8 @@ def refresh(course):
         paths.extend(upload.iterdir())
     if any(p.resolve() != p or p.is_symlink() for p in paths):
         raise ValueError("Choose a course without redirected folders or files.")
-    if not db.is_file() and not (upload / "manifest.json").is_file():
+    has_db = db.is_file()
+    if not has_db and not (upload / "manifest.json").is_file():
         raise ValueError("No database or source package found.")
     private.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=private, prefix="checking-") as temp:
@@ -134,13 +139,14 @@ def refresh(course):
         for f in [private / "PROJECT_INSTRUCTIONS.md", upload / "COURSE_INDEX.md", upload / "manifest.json"]:
             if f.is_file():
                 shutil.copyfile(f, backup / f.name)
-        if db.is_file():
+        if has_db:
             snapshot(db, backup / db.name)
             shutil.copyfile(backup / db.name, root / "temp.db")
         with Store(root / "temp.db") as store:
-            if db.is_file():
+            if has_db:
                 validate_snapshot(store, upload, root / "comparison")
             else:
+                identity = archive_identity(upload)
                 import_saved_text(upload, store)
             make_index(store, stage)
             # Rebuild for exact reproducibility, with no alterations to source bundles.
@@ -151,9 +157,13 @@ def refresh(course):
             study = json.loads((stage / "STUDY_MAP.json").read_text(encoding="utf-8"))
             report = dict(course=course.name, parsed=0, reused=len(study["documents"]),
                           pages=sum(d["pages"] for d in study["documents"]),
-                          source="saved database" if db.is_file() else "archived Markdown",
+                          source="saved database" if has_db else "archived Markdown",
                           original_files_checked=False, index_reproduced=True,
                           previous_upload_unchanged=True, created=datetime.now().isoformat())
+            if not has_db:
+                if identity != archive_identity(upload):
+                    raise ValueError("The saved export changed during refresh. Close other tools and retry.")
+                report["archive_sha256"] = identity
         write_project_instructions(course.name, stage / "PROJECT_INSTRUCTIONS.md")
         (stage / "refresh.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         final = private / ("study-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))

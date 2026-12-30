@@ -8,6 +8,7 @@ from tkinter import ttk, messagebox
 from tkinter.scrolledtext import ScrolledText
 
 from .learner import MODES, OUTCOMES, history, progress, priority, plan, prompt, profile, links, prerequisites
+from .study_search import PageFinder, citation
 
 
 def tree(parent, columns, height=11):
@@ -41,6 +42,57 @@ def show_text(widget, text):
     widget.delete("1.0", "end")
     widget.insert("1.0", text)
     widget.configure(state="disabled")
+    widget.yview_moveto(0)
+
+
+class SearchPanel(ttk.Frame):
+    def __init__(self, tabs, finder, copy):
+        super().__init__(tabs, padding=10)
+        self.finder, self.copy = finder, copy
+        self.bind("<Destroy>", lambda event: finder.close() if event.widget is self else None)
+        self.hits = []
+        row = bar(self)
+        self.query = ttk.Entry(row)
+        self.query.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.query.bind("<Return>", lambda event: self.search())
+        button(row, "Search pages", self.search)
+        self.copy_button = button(row, "Copy cited excerpt", self.copy_selection)
+        self.copy_button.configure(state="disabled")
+        self.results = tree(self, {"Source": 385, "Page": 60, "Review flags": 170}, height=6)
+        self.results.bind("<<TreeviewSelect>>", self.preview)
+        self.text = ScrolledText(self, width=80, height=9, wrap="word", font=("Segoe UI", 10))
+        self.text.pack(fill="both", expand=True)
+        show_text(self.text, "Search saved pages with English or Hebrew keywords. "
+                  "Select a result to read an excerpt. No model or internet connection is needed.")
+
+    def search(self):
+        self.results.delete(*self.results.get_children())
+        self.copy_button.configure(state="disabled")
+        self.hits = []
+        try:
+            self.hits = self.finder.search(self.query.get())
+        except (OSError, KeyError, TypeError, ValueError, sqlite3.Error) as exc:
+            show_text(self.text, f"Could not search the saved course. {exc}")
+            return
+        for i, hit in enumerate(self.hits):
+            self.results.insert("", "end", iid=str(i), values=(
+                hit["source"], hit["page"], ", ".join(hit["flags"]) or "—"))
+        if self.hits:
+            self.results.selection_set("0")
+            self.preview()
+        else:
+            show_text(self.text, "No matching saved text. Try another term or inspect the original pages.")
+
+    def preview(self, event=None):
+        selection = self.results.selection()
+        self.copy_button.configure(state="normal" if selection else "disabled")
+        if selection:
+            show_text(self.text, citation(self.hits[int(selection[0])]))
+
+    def copy_selection(self):
+        selection = self.results.selection()
+        if selection:
+            self.copy(citation(self.hits[int(selection[0])]))
 
 
 class Desk:
@@ -67,6 +119,8 @@ class Desk:
         for panel, title in zip((topics, exams, outline, calendar),
                                 ("Study", "Questions", "Outline & links", "Exam plan")):
             tabs.add(panel, text=title)
+        self.search_panel = SearchPanel(tabs, PageFinder(course, revision, self.data), self.copy)
+        tabs.insert(1, self.search_panel, text="Search pages")
 
         tools = bar(topics)
         self.mode = ttk.Combobox(tools, values=list(MODES), state="readonly", width=12)
@@ -78,12 +132,23 @@ class Desk:
         ttk.Entry(tools, textvariable=self.filter, width=26).pack(side="left")
         self.table = tree(topics, {"Topic": 240, "Exam files": 88, "Solo / total": 90, "Last result": 105, "Due": 100})
         self.table.bind("<<TreeviewSelect>>", self.detail)
+        def search_topic(event):
+            topic = self.selected()
+            if topic:
+                tabs.select(self.search_panel)
+                self.search_panel.query.delete(0, "end")
+                self.search_panel.query.insert(0, topic["name"])
+                self.search_panel.search()
+        self.table.bind("<Double-1>", search_topic)
+        self.table.bind("<Return>", search_topic)
         self.detail_text = tk.StringVar()
         ttk.Label(topics, textvariable=self.detail_text, wraplength=700).pack(fill="x")
         row = bar(topics)
         ttk.Label(row, text="Private note").pack(side="left", padx=(0, 8))
         self.note = ttk.Entry(row)
         self.note.pack(side="left", expand=True, fill="x")
+        self.share_notes = tk.BooleanVar(master=w, value=False)
+        ttk.Checkbutton(row, text="Include notes in next copy", variable=self.share_notes).pack(side="left", padx=6)
         row = bar(topics)
         ttk.Label(row, text="Record result").pack(side="left", padx=(0, 8))
         for outcome in OUTCOMES:
@@ -165,13 +230,14 @@ class Desk:
     def copy(self, text):
         self.win.clipboard_clear()
         self.win.clipboard_append(text)
+        self.share_notes.set(False)
         self.status.set("Copied to the clipboard. Review before sharing.")
 
     def copy_instructions(self):
         self.copy((self.revision / "PROJECT_INSTRUCTIONS.md").read_text(encoding="utf-8"))
 
     def copy_progress(self):
-        self.copy(profile(self.data["topics"], self.events, date.today()))
+        self.copy(profile(self.data["topics"], self.events, date.today(), include_notes=self.share_notes.get()))
 
     def open_folder(self):
         if os.name == "nt":
@@ -215,7 +281,7 @@ class Desk:
     def copy_prompt(self):
         t = self.selected()
         if t:
-            req = prompt(t, self.mode.get(), self.state.get(t["name"]))
+            req = prompt(t, self.mode.get(), self.state.get(t["name"]), include_notes=self.share_notes.get())
             path = prerequisites(t["name"], self.edges)
             if path:
                 req += "\nCheck my prerequisite notes first: " + ", ".join(path)
