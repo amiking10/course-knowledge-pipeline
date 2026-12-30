@@ -226,3 +226,26 @@ def test_ai_recovery_source_provenance_must_match_current_course(tmp_path):
         assert any("foreign course" in error for error in result["errors"])
     finally:
         store.conn.close()
+
+
+def test_compact_upload_keeps_strict_page_and_index_checks(tmp_path):
+    from course_pipeline.topic_index import make_index
+    src, store, upload = package(tmp_path)
+    with store:
+        internal = tmp_path / "INTERNAL"
+        make_index(store, internal)
+        index = upload / "COURSE_INDEX.md"
+        original = (internal / index.name).read_bytes()
+        index.write_bytes(original)
+        options = dict(source_dir=src, strict_indexes=True, compact_upload=True)
+        assert verify_export(store, upload, **options)["passed"]
+        assert not verify_export(store, upload, strict_indexes=True)["passed"]
+        other = upload / "COURSE_KNOWLEDGE.md"
+        other.write_text("old course")
+        assert not verify_export(store, upload, **options)["passed"]
+        other.unlink()
+        index.write_text("wrong course")
+        assert not verify_export(store, upload, **options)["passed"]
+        index.write_bytes(original)
+        (upload / "course_sources_001.md").write_text("incomplete")
+        assert not verify_export(store, upload, **options)["passed"]

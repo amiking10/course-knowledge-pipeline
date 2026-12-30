@@ -4,6 +4,7 @@ Character TF-IDF is only an approximate text-similarity fallback, NOT neural
 embeddings. It works without a network; optional embeddings are future work.
 """
 from __future__ import annotations
+import re
 from .core import Store
 
 # This is a controlled *optional* bilingual vocabulary, not an AI translation.
@@ -27,12 +28,34 @@ def expand_query(query: str, synonyms: dict[str, str] | None = None) -> str:
 
 
 
+_QUESTION_WORDS = frozenset(
+    'מה איך כיצד מתי מדוע למה באילו ואיך וכיצד קורה ההבדל בין לבין את הוא'.split()
+)
+
+
+def search_terms(query: str) -> str:
+    """Reduce question boilerplate without changing the course text or the user's question."""
+    # FTS5 otherwise treats a Hebrew prefix joined by maqaf as part of a phrase.
+    text = re.sub(r'(?<!\w)[ובכלמשה]{1,3}[-־](?=[A-Za-z])', '', query)
+    if not re.search('[א-ת]', text) or len(text.split()) < 3:
+        return text
+    words = [word for word in text.split() if word.strip('?,.') not in _QUESTION_WORDS]
+    if len(words) < 2:
+        return text
+    # Avoid extra matches on generic Hebrew words when a technical identifier is present.
+    if re.search('[A-Za-z]', text):
+        return ' '.join(words)
+    # Keep the original form, adding a possible variant like בהחלפת -> החלפת.
+    variants = [w[1:] for w in words if re.fullmatch('[בכלמ]ה[א-ת]{3,}', w)]
+    return ' '.join(words + variants)
+
+
 def hybrid_search(store: Store, query: str, limit: int = 10, lexical_weight: float = .65) -> list[dict]:
     if not 0 <= lexical_weight <= 1:
         raise ValueError('lexical_weight must be in [0,1]')
     if limit < 1 or not query.strip():
         return []
-    expanded=expand_query(query)
+    expanded=expand_query(search_terms(query))
     docs = store.conn.execute('''SELECT p.source_id, p.page_no, p.body, s.relative_path
       FROM pages p JOIN sources s ON p.source_id=s.source_id
       WHERE s.state='active' AND s.last_parsed_hash=s.sha256

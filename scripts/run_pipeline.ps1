@@ -10,7 +10,8 @@ param(
     [switch]$WithAIRecovery,
     [ValidateRange(1,100)] [int]$AIRecoveryLimit = 19,
     [ValidateRange(1,100)] [int]$AIRecoveryMaxRequests = 19,
-    [string]$AIRecoveryModel = 'gemini-2.5-flash'
+    [string]$AIRecoveryModel = 'gemini-2.5-flash',
+    [switch]$WithKnowledge
 )
 $ErrorActionPreference = 'Stop'
 $projectDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -91,7 +92,14 @@ try {
     Run-Stage 84 89 'Building course knowledge evidence' @('-m','course_pipeline.cli','--db',$DatabasePath,'build-knowledge',$internalDir)
     Run-Stage 89 92 'Building course topic index' @('-m','course_pipeline.cli','--db',$DatabasePath,'build-index',$internalDir)
     # Only human-readable study material belongs in the ChatGPT upload directory.
-    Copy-Item -LiteralPath (Join-Path $internalDir 'COURSE_KNOWLEDGE.md') -Destination (Join-Path $uploadDir 'COURSE_KNOWLEDGE.md') -Force
+    $knowledgeUpload = Join-Path $uploadDir 'COURSE_KNOWLEDGE.md'
+    if ($WithKnowledge) {
+        Copy-Item -LiteralPath (Join-Path $internalDir 'COURSE_KNOWLEDGE.md') -Destination $knowledgeUpload -Force
+    } elseif (Test-Path -LiteralPath $knowledgeUpload -PathType Leaf) {
+        # Preserve the previous export when migrating an existing upload folder.
+        $backupName = 'COURSE_KNOWLEDGE.previous.' + [guid]::NewGuid().ToString('N') + '.md'
+        Move-Item -LiteralPath $knowledgeUpload -Destination (Join-Path $internalDir $backupName)
+    }
     Copy-Item -LiteralPath (Join-Path $internalDir 'COURSE_INDEX.md') -Destination (Join-Path $uploadDir 'COURSE_INDEX.md') -Force
     Run-Stage 92 92 'Preparing one ChatGPT Project instructions file' @('-m','course_pipeline.cli','project-instructions',$CourseName,(Join-Path $internalDir 'PROJECT_INSTRUCTIONS.md'))
     Run-Stage 92 95 'Generating quality report' @('-m','course_pipeline.cli','--db',$DatabasePath,'quality-report',$internalDir)
@@ -108,6 +116,7 @@ try {
     $verifyArgs = @('-m','course_pipeline.cli','--db',$DatabasePath,'verify-export',$uploadDir,'--source-dir',$SourceDir,'--quality-report',(Join-Path $internalDir 'QUALITY_REPORT.json'))
     if ($WithVisualPDF) { $verifyArgs += '--require-visuals' }
     $verifyArgs += '--strict-indexes'
+    if (-not $WithKnowledge) { $verifyArgs += '--compact-upload' }
     if ($WithAIRecovery) {
         Write-Warning "AI RECOVERY: up to $AIRecoveryMaxRequests original PDF pages and extraction text may be sent to Gemini. Inferences are labelled and NOT verified."
         $aiDir = Join-Path $internalDir 'ai_recovery'
@@ -132,6 +141,7 @@ try {
         '- Open UPLOAD_TO_CHATGPT and select the files there; it contains no SQLite database or review reports.',
         '- Copy the ONE INTERNAL/PROJECT_INSTRUCTIONS.md into the ChatGPT Project Instructions field; do not upload it as a source file.',
         '- Upload course_original_visuals.pdf and optionally course_original_visuals.manifest.json when available.',
+        '- Remove any previous COURSE_KNOWLEDGE.md from Project sources when it is absent from the new upload folder.',
         '- Keep INTERNAL private. It contains course.sqlite3, QA reports, review items and this workflow guide.',
         '- ChatGPT Project uploads are static: updating the local folder does not update the Project automatically.',
         '- Replacing source bundles is important because numbering can change when lectures are added.',

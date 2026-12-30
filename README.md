@@ -98,11 +98,13 @@ course-knowledge-pipeline/
           course_sources_002.md         (if needed)
           INDEX.md
           COURSE_INDEX.md
-          COURSE_KNOWLEDGE.md
+          COURSE_KNOWLEDGE.md           (only with -WithKnowledge)
           manifest.json
           course_original_visuals.pdf   (with -WithVisualPDF)
           course_original_visuals.manifest.json
         INTERNAL/
+          COURSE_KNOWLEDGE.md           (full evidence excerpts)
+          COURSE_INDEX.json             (individual page matches)
           PROJECT_INSTRUCTIONS.md       <-- COPY its text to ChatGPT instructions
           QUALITY_REPORT.html           <-- CHECK this before uploading
           course.sqlite3                <-- KEEP LOCAL
@@ -115,6 +117,8 @@ course-knowledge-pipeline/
 **The folder names are deliberate:**
 
 - `UPLOAD_TO_CHATGPT` contains **Project source files**. Upload the generated bundles, indexes and the original visual PDF. The manifest files preserve provenance.
+- The Windows course runner keeps repeated evidence excerpts in `INTERNAL` by default. Remove the old `COURSE_KNOWLEDGE.md` from Project sources when refreshing a compact upload. Add `-WithKnowledge` for the previous full upload layout. When switching to compact mode, the runner moves the previous generated copy into `INTERNAL` before verification.
+- `COURSE_INDEX.md` groups consecutive pages by source and matching terms. Up to 24 recurring acronyms and function names supplement the general terms. Use the source bundles for evidence even if a term has no index entry.
 - `INTERNAL/PROJECT_INSTRUCTIONS.md` is **one copy-ready instruction document**. Open it with Notepad, copy the full text and paste it into the ChatGPT Project's **Instructions** field. **Do not upload it as another source file.**
 - `INTERNAL/QUALITY_REPORT.html` identifies suspicious pages. Review formula/diagram issues with the original PDFs before relying on them. `INTERNAL` also holds private caches, the database and logs; never upload the entire folder.
 
@@ -159,6 +163,9 @@ Your local full course build and a real ChatGPT Project test are **additional** 
 - **Troubleshoot OCR:** `-Backend hybrid-no-ocr` is an explicit diagnostic choice only for PDFs with selectable text; it can lose text inside pictures or scans. Normal users should keep `-Backend hybrid`.
 - **Skip the human-review sample on refresh:** `-SkipContentAudit` reduces optional review rendering, but it does not improve extraction.
 - **Optional AI formula recovery:** `-WithAIRecovery` separately sends selected original PDF pages to a Gemini API and needs `GEMINI_API_KEY`; it can incur charges. **Not needed** when you want GPT to reconstruct missing formulas interactively in your ChatGPT Project. [Technical integration details](docs/AI_INTEGRATION.md).
+- **Verification:** For the Windows default layout, use `verify-export UPLOAD_TO_CHATGPT --strict-indexes --compact-upload` with the matching database and quality report. Omit `--compact-upload` for full exports. Strict verification still rebuilds and compares the index and all source bundles.
+- **Local retrieval:** `benchmark cases.json --k 5` reports hit rate, mean reciprocal rank, index build time and median search time for a reused local index. Cases are a JSON array of objects such as `{"question":"How does sampling work?","expected":[{"source":"lecture.pdf","page":4}]}`. Check expected pages manually. The local search handles mixed Hebrew/English questions and returns contiguous excerpts around matches. A single `grounded-search` invocation still builds its own index.
+- **Evaluating a Project:** Compare full and compact uploads in separate Projects with the same questions, model and instructions. Check correct answers, source pages, missing equations and end-to-end response times. Local search timings and Markdown size alone cannot establish ChatGPT latency, answer accuracy or token usage.
 - **Advanced CLI:** `python -m course_pipeline.cli --help` describes search, benchmarks and experimental recovery tools. They are not part of the standard student workflow.
 
 ## For maintainers and release reviewers

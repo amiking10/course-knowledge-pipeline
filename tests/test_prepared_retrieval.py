@@ -53,3 +53,41 @@ def test_benchmark_reuses_one_index(monkeypatch,tmp_path):
         assert result['hit_at_k']==1.0
     finally:
         store.conn.close()
+
+
+def test_long_excerpt_covers_match_and_keeps_review_flag(tmp_path):
+    store, source = make_store(tmp_path)
+    with store:
+        text = "פתיח " * 200 + "Example: TLB miss" + " suffix" * 90
+        store.save_pages(source["source_id"], [Page(1, text, [], ["review"], "hybrid")],
+                         "hybrid", source["sha256"])
+        hit = PreparedRetrievalIndex(store).search("TLB miss")[0]
+        assert "TLB miss" in hit["excerpt"] and hit["excerpt"] in text
+        assert len(hit["excerpt"]) == 600
+        assert hit["flags"] == ["review"]
+
+
+def test_mixed_language_terms_and_ranking(tmp_path):
+    from course_pipeline.retrieval import search_terms
+    assert search_terms("מה ההבדל בין fork לבין exec?") == "fork exec?"
+    assert search_terms("מה קורה ב־TLB miss?") == "TLB miss?"
+    assert search_terms("מה קורה בהחלפת הקשר?") == "בהחלפת הקשר? החלפת"
+    assert search_terms("מה ההבדל בין") == "מה ההבדל בין"
+    assert search_terms("C++ x-86") == "C++ x-86"
+    store, _ = make_store(tmp_path)
+    with store:
+        index = PreparedRetrievalIndex(store)
+        for query in ("מה קורה ב־Round Robin?", "איך משתמשים ב-kernel mode?"):
+            for weight in (0, .65, 1):
+                actual = index.search(query, lexical_weight=weight)
+                expected = hybrid_search(store, query, lexical_weight=weight)
+                assert [(h["page"], h["score"]) for h in actual] == [
+                    (h["page"], h["score"]) for h in expected]
+
+
+def test_image_only_pages_do_not_break_prepared_search(tmp_path):
+    store, source = make_store(tmp_path)
+    with store:
+        store.save_pages(source["source_id"], [Page(1, "", [], ["visual_review"], "hybrid")],
+                         "hybrid", source["sha256"])
+        assert PreparedRetrievalIndex(store).search("example") == []
