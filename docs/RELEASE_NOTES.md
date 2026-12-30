@@ -1,3 +1,11 @@
+# 0.14.0 — Windows course builder
+
+- Open `START_UNIVERSE.cmd` from a complete extracted ZIP or Git checkout. Select a folder, run initial setup, prepare or refresh a course, inspect the quality report, open the upload folder and copy the Project instructions.
+- Added a saved-text mode that checks a temporary database snapshot without running document conversion. A cache mismatch stops publication.
+- The GUI stages output privately and runs the same strict export verification as the CLI. A failed check leaves the previous upload in place. The active parser revision and database schema are unchanged.
+- Existing PowerShell commands remain available for advanced options. The desktop workflow never starts external AI recovery or synchronizes ChatGPT Projects.
+- Automated checks include a real Tk window on Windows and a generated PDF workflow. A first-time user test on a clean Windows installation remains a separate release check.
+
 # 0.13.0 — development update, 2026-12-30
 
 - Compact uploads retain source bundles and group index matches by page range. Use `-WithKnowledge` for the previous full layout. Review updated citation instructions before replacing Project sources.

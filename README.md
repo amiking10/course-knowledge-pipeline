@@ -1,10 +1,28 @@
 # UNI-VERSE
 
-**Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE is a local Windows/Python document extraction and packaging tool, **not** a hosted website or a chatbot. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
+**Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE prepares study materials locally on Windows. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
 
-**Status:** 0.13.0 development build on `main`. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+**Status:** 0.14.0 development build on `main`. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
 
-## Start here — Windows, first time
+## Start here — double-click on Windows
+
+1. [Download UNI-VERSE for Windows](https://github.com/amiking10/course-knowledge-pipeline/archive/refs/heads/main.zip). Use **Extract All** to unpack the entire ZIP into a writable folder. Existing users should keep their working folder and its `data` directory. See [upgrades](#upgrading).
+2. Double-click **START_UNIVERSE.cmd** in the extracted folder. Windows may hide the `.cmd` extension. If Python is missing, approve the optional Python 3.11 installation through Windows Package Manager, or install 64-bit Python 3.11 or 3.12 from [Python.org](https://www.python.org/downloads/windows/) with the launcher and Tcl/Tk selected, then open UNI-VERSE again.
+3. Click **Choose folder…**. Select one course folder outside the Git repository or extracted app. Keep different courses in different folders with distinct names. PDF, DOCX and PPTX files are supported. Only PDFs contribute pages to the original visual archive.
+4. Click **Prepare or update course**. Setup and model downloads run automatically on first use. Allow time and disk space for the initial installation. No Git, console input or API key is needed. Keep the window open and avoid running another update simultaneously.
+5. Once verified, open **Quality report**, review flagged pages, then **Open upload folder**. Upload its contents to the matching ChatGPT Project. Click **Copy instructions** and paste into that Project's Instructions. ChatGPT upload and replacement are manual.
+
+To add lectures, select the same folder and run again. Normal mode checks for changes and reuses cached documents. **Use saved text only** explicitly prevents parsing. This mode requires the local database and unchanged originals. Missing, changed or removed files stop the refresh. It can still rebuild the visual PDF from original files.
+
+Use **Install / repair** for setup problems and **Open log** for local details. Keep the log private. Stage progress indicates work completed, not time remaining. Wait for verification before uploading. If a file is locked, close it and retry. The previous generated outputs are kept under `INTERNAL/previous-*` for recovery, which consumes disk space. The database is updated incrementally during a normal run.
+
+### Upgrading
+
+For a ZIP installation, extract the new version separately. Close both versions and copy the old `data` folder into the fresh installation before opening it. Keep the originals in place. Do not copy `.venv` or replace your original course materials. For a Git installation, update the existing checkout as described below and double-click the launcher there.
+
+## Advanced installation — Windows PowerShell
+
+Use Windows PowerShell for the commands below. Linux, WSL and Bash use different paths and command syntax. The graphical route above requires none of these commands.
 
 **You need:** Windows 10/11, PowerShell, Git, **64-bit Python 3.11 or 3.12** (with the `py` launcher), internet access for first-time Python dependencies, and access to ChatGPT Projects for the later study step. The first installation may download large AI/Docling model packages. No API key is required for normal use.
 
@@ -138,7 +156,7 @@ course-knowledge-pipeline/
 
 ### 8. Add a lecture or refresh a course
 
-**The 0.13.0 upgrade does not require a full parse.** Keep the same source folder, backend, course name and database. The default database is `data/courses/<course>/INTERNAL/course.sqlite3`. If you used a custom output or database path, keep that setting too.
+**The 0.14.0 upgrade does not require a full parse.** Keep the same source folder, backend, course name and database. The default database is `data/courses/<course>/INTERNAL/course.sqlite3`. If you used a custom output or database path, keep that setting too.
 
 1. Put any new lectures in the original course folder and repeat the command from step 5 with the same options. Omit `-WithKnowledge` for the compact package.
 2. Check the parse summary. For six cached documents, `Parsed 0 document(s), reused 6, failures 0` means the runner checked file hashes and reused every extraction. It still rebuilds indexes, exports and reports.

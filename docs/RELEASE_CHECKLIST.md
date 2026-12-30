@@ -6,6 +6,12 @@ Use this checklist before a live demo, alpha pilot or investor presentation. **A
 
 **Current release target:** a repeatable **local desktop CLI + ChatGPT Projects export workflow**. We are NOT releasing a hosted app, a direct AI chatbot connected to SQLite, or a paid self-serve learning service.
 
+## Desktop acceptance
+
+- [ ] On clean Windows, extract the full ZIP and double-click `START_UNIVERSE.cmd`. Check both existing Python and first-time installation, including declining installation.
+- [ ] Select a folder with spaces and Hebrew characters. Verify stage feedback, the quality report, the clipboard, the upload folder and a repeat run with no changes.
+- [ ] Add a PDF. Confirm saved-text mode stops safely and normal mode processes just the new file. Lock an output and verify rollback.
+
 ## Freeze acceptance gates (all required before merging or tagging)
 
 - [ ] GitHub Actions passes **Windows and Ubuntu**, Python 3.11 and 3.12, including the real Docling smoke test, at the exact freeze commit.
