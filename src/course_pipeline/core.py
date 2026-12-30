@@ -91,6 +91,8 @@ class Store:
             elif old['sha256'] != sha or old['state'] != 'active': status, sid = 'changed',old['source_id']
             else: status, sid = 'unchanged',old['source_id']
             result[status] += 1
+            if status == 'unchanged':
+                continue
             with self.conn:
                 self.conn.execute('''INSERT INTO sources(source_id,relative_path,sha256,byte_size,ext,state)
                 VALUES(?,?,?,?,?,'active') ON CONFLICT(relative_path) DO UPDATE SET
@@ -105,8 +107,10 @@ class Store:
 
     def pending(self, backend: str) -> list[sqlite3.Row]:
         return self.conn.execute('''SELECT * FROM sources WHERE state='active' AND
-          (last_parsed_hash IS NULL OR last_parsed_hash != sha256 OR last_backend != ?
-           OR last_parser_version != ?) ORDER BY relative_path''', (backend,PARSER_VERSION)).fetchall()
+          (last_parsed_hash IS NOT sha256 OR last_backend IS NOT ?
+           OR last_parser_version IS NOT ?
+           OR NOT EXISTS (SELECT 1 FROM pages WHERE pages.source_id=sources.source_id))
+          ORDER BY relative_path''', (backend,PARSER_VERSION)).fetchall()
 
     def save_pages(self, sid: str, pages: list[Page], backend: str, sha: str):
         """Atomically replace parsed source, retaining old output on conversion failure."""

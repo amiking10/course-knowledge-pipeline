@@ -1,22 +1,28 @@
 # UNI-VERSE
 
-**Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE is a local Windows/Python document extraction and packaging tool, **not** a hosted website or a chatbot. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
+**Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE prepares study materials locally on Windows. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
 
-**Status:** pre-freeze developer prototype. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+**Status:** 0.14.0 development build on `main`. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
 
-## Easiest start: double-click launcher (Windows)
+## Start here — double-click on Windows
 
-1. Install [Python 3.11](https://www.python.org/downloads/windows/) with the `py` launcher, and download the **complete repository** using GitHub's **Code → Download ZIP** (or `git clone`). Extract the ZIP first; do not run the launcher from the ZIP preview.
-2. Open the extracted `course-knowledge-pipeline` directory in Windows File Explorer and **double-click `START_UNIVERSE.cmd`**.
-3. Select **1. Prepare or update a course**. The launcher will offer to install UNI-VERSE automatically if the Python environment is missing. For installation alone, choose option 2.
-4. Pick the folder containing your PDF/PPTX/DOCX lectures in the Windows folder chooser. Keep these originals **outside** the UNI-VERSE program folder.
-5. When the pipeline succeeds, File Explorer opens the generated `UPLOAD_TO_CHATGPT` folder, and Notepad opens the **one** `PROJECT_INSTRUCTIONS.md` file. Paste that file's contents into your ChatGPT Project Instructions, and manually upload the files in `UPLOAD_TO_CHATGPT` as Project Sources.
+1. [Download UNI-VERSE for Windows](https://github.com/amiking10/course-knowledge-pipeline/archive/refs/heads/main.zip). Use **Extract All** to unpack the entire ZIP into a writable folder. Existing users should keep their working folder and its `data` directory. See [upgrades](#upgrading).
+2. Double-click **START_UNIVERSE.cmd** in the extracted folder. Windows may hide the `.cmd` extension. If Python is missing, approve the optional Python 3.11 installation through Windows Package Manager, or install 64-bit Python 3.11 or 3.12 from [Python.org](https://www.python.org/downloads/windows/) with the launcher and Tcl/Tk selected, then open UNI-VERSE again.
+3. Click **Choose folder…**. Select one course folder outside the Git repository or extracted app. Keep different courses in different folders with distinct names. PDF, DOCX and PPTX files are supported. Only PDFs contribute pages to the original visual archive.
+4. Click **Prepare or update course**. Setup and model downloads run automatically on first use. Allow time and disk space for the initial installation. No Git, console input or API key is needed. Keep the window open and avoid running another update simultaneously.
+5. Once verified, open **Quality report**, review flagged pages, then **Open upload folder**. Upload its contents to the matching ChatGPT Project. Click **Copy instructions** and paste into that Project's Instructions. ChatGPT upload and replacement are manual.
 
-**No Git or PowerShell commands are required for ordinary operation.** Windows PowerShell is still used internally. The first setup needs an internet connection for Python dependencies/models. It does not install Python itself or upload anything automatically.
+To add lectures, select the same folder and run again. Normal mode checks for changes and reuses cached documents. **Use saved text only** explicitly prevents parsing. This mode requires the local database and unchanged originals. Missing, changed or removed files stop the refresh. It can still rebuild the visual PDF from original files.
 
-**Windows only:** Run `START_UNIVERSE.cmd` from File Explorer or a Windows terminal. Ubuntu/WSL/Bash cannot execute it as a native Windows launcher. If Windows prevents the PowerShell script from executing, do not disable organization-managed security controls; see [the Windows setup and troubleshooting section](#start-here--windows-command-line-option).
+Use **Install / repair** for setup problems and **Open log** for local details. Keep the log private. Stage progress indicates work completed, not time remaining. Wait for verification before uploading. If a file is locked, close it and retry. The previous generated outputs are kept under `INTERNAL/previous-*` for recovery, which consumes disk space. The database is updated incrementally during a normal run.
 
-## Start here — Windows command-line option
+### Upgrading
+
+For a ZIP installation, extract the new version separately. Close both versions and copy the old `data` folder into the fresh installation before opening it. Keep the originals in place. Do not copy `.venv` or replace your original course materials. For a Git installation, update the existing checkout as described below and double-click the launcher there.
+
+## Advanced installation — Windows PowerShell
+
+Use Windows PowerShell for the commands below. Linux, WSL and Bash use different paths and command syntax. The graphical route above requires none of these commands.
 
 **You need:** Windows 10/11, PowerShell, Git, **64-bit Python 3.11 or 3.12** (with the `py` launcher), internet access for first-time Python dependencies, and access to ChatGPT Projects for the later study step. The first installation may download large AI/Docling model packages. No API key is required for normal use.
 
@@ -41,11 +47,16 @@ Open **PowerShell** and run:
 cd "$HOME\Documents"
 git clone https://github.com/amiking10/course-knowledge-pipeline.git
 cd course-knowledge-pipeline
-git fetch origin
-git switch --track origin/feature/uni-verse-course-workflow
 ```
 
-The default `main` branch contains the supported beginner workflow. Existing users can run `git switch main` and `git pull --ff-only` after saving any local changes. The lightweight launcher is developed in a review branch until merged. Do not download only individual `.py` files; use the complete repository or extracted ZIP.
+**Upgrading an existing checkout** — keep your current checkout and its local `data` directory. Check `git status --short` first. Save any local edits before switching branches. From the repository directory run
+
+```powershell
+git switch main
+git pull --ff-only
+```
+
+If you already used the editable Windows setup, continue at [step 8](#8-add-a-lecture-or-refresh-a-course). Keep your SQLite database to reuse previous extractions.
 
 ### 3. Install UNI-VERSE — one time
 
@@ -110,11 +121,13 @@ course-knowledge-pipeline/
           course_sources_002.md         (if needed)
           INDEX.md
           COURSE_INDEX.md
-          COURSE_KNOWLEDGE.md
+          COURSE_KNOWLEDGE.md           (only with -WithKnowledge)
           manifest.json
           course_original_visuals.pdf   (with -WithVisualPDF)
           course_original_visuals.manifest.json
         INTERNAL/
+          COURSE_KNOWLEDGE.md           (full evidence excerpts)
+          COURSE_INDEX.json             (individual page matches)
           PROJECT_INSTRUCTIONS.md       <-- COPY its text to ChatGPT instructions
           QUALITY_REPORT.html           <-- CHECK this before uploading
           course.sqlite3                <-- KEEP LOCAL
@@ -127,6 +140,8 @@ course-knowledge-pipeline/
 **The folder names are deliberate:**
 
 - `UPLOAD_TO_CHATGPT` contains **Project source files**. Upload the generated bundles, indexes and the original visual PDF. The manifest files preserve provenance.
+- The Windows course runner keeps repeated evidence excerpts in `INTERNAL` by default. Remove the old `COURSE_KNOWLEDGE.md` from Project sources when refreshing a compact upload. Add `-WithKnowledge` for the previous full upload layout. When switching to compact mode, the runner moves the previous generated copy into `INTERNAL` before verification.
+- `COURSE_INDEX.md` groups consecutive pages by source and matching terms. Up to 24 recurring acronyms and function names supplement the general terms. Use the source bundles for evidence even if a term has no index entry.
 - `INTERNAL/PROJECT_INSTRUCTIONS.md` is **one copy-ready instruction document**. Open it with Notepad, copy the full text and paste it into the ChatGPT Project's **Instructions** field. **Do not upload it as another source file.**
 - `INTERNAL/QUALITY_REPORT.html` identifies suspicious pages. Review formula/diagram issues with the original PDFs before relying on them. `INTERNAL` also holds private caches, the database and logs; never upload the entire folder.
 
@@ -141,13 +156,19 @@ course-knowledge-pipeline/
 
 ### 8. Add a lecture or refresh a course
 
-Copy the new PDF into the **same original course folder** and rerun the **same** `run_pipeline.ps1` command. Review the new quality report, then **replace the previous UNI-VERSE-generated files in that ChatGPT Project**; uploads do not synchronize automatically. Re-copy the updated `PROJECT_INSTRUCTIONS.md` if needed. Keep different courses in different Projects and input folders.
+**The 0.14.0 upgrade does not require a full parse.** Keep the same source folder, backend, course name and database. The default database is `data/courses/<course>/INTERNAL/course.sqlite3`. If you used a custom output or database path, keep that setting too.
+
+1. Put any new lectures in the original course folder and repeat the command from step 5 with the same options. Omit `-WithKnowledge` for the compact package.
+2. Check the parse summary. For six cached documents, `Parsed 0 document(s), reused 6, failures 0` means the runner checked file hashes and reused every extraction. It still rebuilds indexes, exports and reports.
+3. Review `QUALITY_REPORT.html`, then **replace the previous UNI-VERSE-generated files in that ChatGPT Project** and paste the new `INTERNAL/PROJECT_INSTRUCTIONS.md`. Remove the old `COURSE_KNOWLEDGE.md` from Project sources if absent from the new upload. Keep the originals and local database.
+
+New or modified files and documents with missing extraction data are parsed as needed. A missing database, a different backend or a new parser revision can require processing the entire course. A database bound to a different source directory is rejected. For scheduled updates, use the same `-Backend` as manual runs.
 
 ## Quick checks and common problems
 
 | Symptom | What to do |
 |---|---|
-| The launcher window says the PowerShell script is blocked | Use an approved Windows PowerShell execution policy (for example CurrentUser RemoteSigned where permitted); do not bypass organization-managed restrictions |\n| `git` or `py` is not recognized | Install Git/Python as in step 1; reopen PowerShell |
+| `git` or `py` is not recognized | Install Git/Python as in step 1; reopen PowerShell |
 | `run_pipeline.ps1` or `.venv` missing | `cd` into the cloned `course-knowledge-pipeline` directory and run setup |
 | The course source folder cannot be found | Use its real absolute Windows path, surrounded by quotes |
 | Docling import / Windows Application Control error | See [Windows Docling troubleshooting](docs/WINDOWS_DOCLING_TROUBLESHOOTING.md); do not bypass policies |
@@ -171,6 +192,9 @@ Your local full course build and a real ChatGPT Project test are **additional** 
 - **Troubleshoot OCR:** `-Backend hybrid-no-ocr` is an explicit diagnostic choice only for PDFs with selectable text; it can lose text inside pictures or scans. Normal users should keep `-Backend hybrid`.
 - **Skip the human-review sample on refresh:** `-SkipContentAudit` reduces optional review rendering, but it does not improve extraction.
 - **Optional AI formula recovery:** `-WithAIRecovery` separately sends selected original PDF pages to a Gemini API and needs `GEMINI_API_KEY`; it can incur charges. **Not needed** when you want GPT to reconstruct missing formulas interactively in your ChatGPT Project. [Technical integration details](docs/AI_INTEGRATION.md).
+- **Verification:** For the Windows default layout, use `verify-export UPLOAD_TO_CHATGPT --strict-indexes --compact-upload` with the matching database and quality report. Omit `--compact-upload` for full exports. Strict verification still rebuilds and compares the index and all source bundles.
+- **Local retrieval:** `benchmark cases.json --k 5` reports hit rate, mean reciprocal rank, index build time and median search time for a reused local index. Cases are a JSON array of objects such as `{"question":"How does sampling work?","expected":[{"source":"lecture.pdf","page":4}]}`. Check expected pages manually. The local search handles mixed Hebrew/English questions and returns contiguous excerpts around matches. A single `grounded-search` invocation still builds its own index.
+- **Evaluating a Project:** Compare full and compact uploads in separate Projects with the same questions, model and instructions. Check correct answers, source pages, missing equations and end-to-end response times. Local search timings and Markdown size alone cannot establish ChatGPT latency, answer accuracy or token usage.
 - **Advanced CLI:** `python -m course_pipeline.cli --help` describes search, benchmarks and experimental recovery tools. They are not part of the standard student workflow.
 
 ## For maintainers and release reviewers

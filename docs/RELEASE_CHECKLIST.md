@@ -6,12 +6,19 @@ Use this checklist before a live demo, alpha pilot or investor presentation. **A
 
 **Current release target:** a repeatable **local desktop CLI + ChatGPT Projects export workflow**. We are NOT releasing a hosted app, a direct AI chatbot connected to SQLite, or a paid self-serve learning service.
 
+## Desktop acceptance
+
+- [ ] On clean Windows, extract the full ZIP and double-click `START_UNIVERSE.cmd`. Check both existing Python and first-time installation, including declining installation.
+- [ ] Select a folder with spaces and Hebrew characters. Verify stage feedback, the quality report, the clipboard, the upload folder and a repeat run with no changes.
+- [ ] Add a PDF. Confirm saved-text mode stops safely and normal mode processes just the new file. Lock an output and verify rollback.
+
 ## Freeze acceptance gates (all required before merging or tagging)
 
 - [ ] GitHub Actions passes **Windows and Ubuntu**, Python 3.11 and 3.12, including the real Docling smoke test, at the exact freeze commit.
 - [ ] A new Windows user can follow the top-level README from a clean checkout, run `scripts/setup_windows.ps1` and build an authorized sample course without verbal help.
 - [ ] The script rejects source files inside the cloned Git repository and stores each course in an isolated `data/courses/<course>` directory.
 - [ ] New course: all source files appear in the manifest and all original PDF pages map into the visual archive; the strict export check passes.
+- [ ] Refresh a previous database with the same backend. Confirm zero documents parsed, all reused, the expected original pages and a successful `verify-export` with `--strict-indexes --compact-upload`. Repeat with `-WithKnowledge` and verify the full layout without `--compact-upload`.
 - [ ] Update a course: unchanged documents are not re-parsed; a changed PDF is re-parsed, stale exports are replaced, and another course is unchanged.
 - [ ] The generated **single** `INTERNAL/PROJECT_INSTRUCTIONS.md` is pasted into the corresponding ChatGPT Project; only files in `UPLOAD_TO_CHATGPT` are uploaded as Project sources.
 - [ ] Test real questions involving one formula, one diagram and one ambiguous extraction against original course PDFs and record observed failures.

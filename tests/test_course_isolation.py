@@ -112,3 +112,23 @@ def test_topic_phrases_are_course_evidence_not_hardcoded(tmp_path):
         assert 'פסיקות' not in terms
         make_index(store,tmp_path/'index')
         assert 'quadrature amplitude modulation' in (tmp_path/'index'/'COURSE_INDEX.md').read_text()
+
+
+def test_topic_ranges_keep_gaps_and_aliases_and_find_identifiers(tmp_path):
+    source_dir = tmp_path / "course"
+    source_dir.mkdir()
+    (source_dir / "slides.pdf").write_bytes(b"slides")
+    with Store(tmp_path / "db") as store:
+        store.scan(source_dir)
+        source = store.sources()[0]
+        pages = [Page(i, "ADC sample()" if i in (1, 2, 3, 5) else "DAC", [], [], "hybrid")
+                 for i in range(1, 6)]
+        store.save_pages(source["source_id"], pages, "hybrid", source["sha256"])
+        out = tmp_path / "out"
+        make_index(store, out, {"Conversion": ["adc", "dac"]})
+        text = (out / "COURSE_INDEX.md").read_text(encoding="utf-8")
+        assert "slides.pdf — pages 1-3, 5 (matched: adc)" in text
+        assert "slides.pdf — page 4 (matched: dac)" in text
+        assert len(json.loads((out / "COURSE_INDEX.json").read_text())["Conversion"]) == 5
+        from course_pipeline.topic_index import discover_course_terms
+        assert set(discover_course_terms(store, limit=0, technical_limit=4)) == {"ADC", "sample"}
