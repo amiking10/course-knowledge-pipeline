@@ -40,7 +40,10 @@ def smoke(app):
     env["PATH"] = str(Path(os.environ["SYSTEMROOT"]) / "System32")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     with tempfile.TemporaryDirectory() as tmp:
-        moved = Path(tmp) / "לימודים (test) & demo"
+        # Windows may supply TEMP through an 8.3 alias. Use a canonical working
+        # directory, just as the launcher does, keeping redirection checks active.
+        tmp = Path(tmp).resolve()
+        moved = tmp / "לימודים (test) & demo"
         shutil.copytree(app, moved)
         python = moved / "runtime/python.exe"
         code = """
