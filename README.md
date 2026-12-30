@@ -2,14 +2,17 @@
 
 **Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE prepares study materials locally on Windows. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
 
-**Status** — 0.15.1 development build. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+**Status** — 0.16.0 development build. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
 
 ## Already processed courses?
 
 1. Extract this version into its own folder. Keep the previous installation and close its windows.
 2. Double-click **START_UNIVERSE.cmd**. Click **Refresh saved courses** and select the old UNI-VERSE program folder. Selecting its `data/courses` directory or a single saved course also works.
-3. Choose **Study selected course**. Confirm the source and page counts. This route reads a saved SQLite snapshot or a complete exported Markdown package. It never runs a parser, checks for new lectures, downloads models or modifies the existing upload.
-4. For a matching, already uploaded Project, use **Show index** to locate the new `COURSE_INDEX.md`. Replace just that source and use **Copy instructions** to update Project Instructions. Retain any personal preferences. Do not upload the private directory or its backup.
+3. In **My courses**, review the file and page counts. Choose **Study selected course** to learn, or **Check Project updates** to compare files. This route uses a saved database or complete export. It never parses originals, looks for new lectures or changes your upload.
+4. On first comparison, confirm the original package only if every file in its upload folder already matches the Project. Otherwise review all sources. **Prepare update folder** copies the relevant sources to a new folder. Upload the contents manually and review any old sources listed for removal. Use **Copy instructions** for Project settings and retain personal preferences.
+5. Choose **Record as uploaded** only after checking the Project. Future comparisons use that local record. UNI-VERSE has no visibility into changes made inside ChatGPT.
+
+Open **My courses** directly to browse the current installation. **Choose courses folder…** also accepts an older installation. For older packages, use **Refresh saved text** once to enable comparison without parsing. Read the [manual handoff guide](docs/STUDY.md#manage-project-updates) before changing sources.
 
 Use **Study** to reopen the latest batch in the same session. After restarting, select one saved course. Open **Search pages** or double-click a topic to search Hebrew and English keywords locally. **Copy cited excerpt** includes the filename, original page number and extraction warnings. Personal notes are excluded from prompts and progress by default. Read the [study and recovery guide](docs/STUDY.md) for backups and skipped courses.
 

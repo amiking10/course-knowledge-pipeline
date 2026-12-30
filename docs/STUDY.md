@@ -11,6 +11,21 @@
 
 The saved-course action accepts a previous installation, data folder, courses folder, course folder or its UPLOAD_TO_CHATGPT folder. It works with standard Python 3.11/3.12 and Tk. If Python itself is missing, the Windows launcher offers installation. Close other writers before updating. The previous upload should already match the ChatGPT Project.
 
+## Manage Project updates
+
+**My courses** lists saved courses in the selected folder. The counts and status use local reports. **Check Project updates** recalculates file fingerprints and stops if the package has changed since it was prepared. **Refresh saved text** creates a new study revision for one course. Use it for older versions or after an advanced build. A database without an upload folder supports studying only.
+
+The first comparison has no knowledge of the remote Project. If the Project already contains all files from the unchanged original upload folder, confirm that when asked. The app then compares the refreshed index with the old index and lists the instructions separately. If unsure, review all managed files. After a manual upload, **Record as uploaded** stores the course name, time, file names and SHA-256 fingerprints in `INTERNAL/last-confirmed-upload.json`. This is a local assertion. It does not contact ChatGPT. Recheck the actual Project if someone changed its sources independently.
+
+| Action | What to do |
+|---|---|
+| Check | Review against the Project. A full preparation includes every managed source. |
+| Add or Replace | Upload the listed files from the new update folder and remove superseded versions manually. |
+| Review removal | A previously confirmed source is absent from this package. Verify it belongs to this course before removing an outdated Project copy. |
+| Check or Update settings | Copy the instructions into Project settings. Preserve personal preferences. |
+
+**Prepare update folder** creates a fresh `INTERNAL/project-update-*` directory with only public source copies. Use only that directory's contents. Never upload its parent. The folder excludes private notes, databases, settings and backups. No files are deleted. A changed page can affect later bundles. Differences are measured by file bytes. A different PDF library or an older export may produce a one-time replacement even if the lecture text is unchanged.
+
 ### Safety and recovery
 
 Each successful refresh adds an INTERNAL/study-<timestamp> folder to the selected course. The backup subfolder holds the previous public index, manifest and local Project instructions when available, plus a consistent SQLite backup when a database exists. Allow disk space for these copies. The original database, upload, source files and learning history stay in place. A failed course does not prevent another course from completing.
@@ -27,7 +42,7 @@ In **Study**, double-click a topic or open **Search pages** and type a few Engli
 
 Search uses local SQLite full-text search and course-specific vocabulary. It opens a saved database read-only. With only a Markdown export, it checks saved file fingerprints and builds an in-memory index on first use. If the export changed, or the study revision predates those fingerprints, refresh the saved course again. No model, internet connection or original document is required.
 
-When the combined PDF and a matching page map are available, excerpts also show the mapped page in `course_original_visuals.pdf`. The saved-course refresh checks the map's source identities, order, lengths and contiguous ranges against the saved documents without opening the PDF. If the map is inconsistent, retain the previous version and restore the matching map before refreshing. The full desktop builder also checks the combined PDF page count. These checks do not establish visual fidelity.
+When the combined PDF and a matching page map are available, excerpts also show the mapped page in `course_original_visuals.pdf`. The saved-course refresh checks the map's source identities, order, lengths and contiguous ranges against the saved documents. It hashes the combined file for change detection without parsing it. If the map is inconsistent, retain the previous version and restore the matching map before refreshing. The full desktop builder also checks the combined PDF page count. These checks do not establish visual fidelity.
 
 ## Study
 

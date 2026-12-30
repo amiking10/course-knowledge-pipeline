@@ -15,6 +15,7 @@ from .exporter import export_project
 from .import_export import read_prior_export
 from .pdf_bundle import page_offsets
 from .project_instructions import write_project_instructions
+from .project_updates import capture
 from .topic_index import make_index
 
 
@@ -169,6 +170,7 @@ def refresh(course):
                     raise ValueError("The saved export changed during refresh. Close other tools and retry.")
                 report["archive_sha256"] = identity
         write_project_instructions(course.name, stage / "PROJECT_INSTRUCTIONS.md")
+        report["project_package"] = capture(upload, stage)
         (stage / "refresh.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         final = private / ("study-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
         stage.rename(final)

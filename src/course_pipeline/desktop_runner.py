@@ -17,6 +17,7 @@ from .exporter import export_project
 from .knowledge import build_knowledge
 from .pdf_bundle import export_pdf_bundle
 from .project_instructions import write_project_instructions
+from .project_updates import capture
 from .quality_report import write_report
 from .release_validation import verify_export
 from .review_sample import create_review_set
@@ -154,6 +155,7 @@ def prepare(source, course, *, cache_only=False, backend="hybrid"):
                                  strict_indexes=True, compact_upload=True)
             if not gate["passed"]:
                 raise ValueError("Verification failed. " + " ".join(gate["errors"][:2]))
+        gate["project_package"] = capture(upload, work)
         (work / "verification.json").write_text(json.dumps(gate, indent=2), encoding="utf-8")
         publish(stage, course, candidate=candidate, identity=identity)
         summary = (f"{report['total_pages']} pages   /   {parsed} parsed   /   {reused} reused"

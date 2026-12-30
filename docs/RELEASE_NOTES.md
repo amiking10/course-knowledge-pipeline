@@ -1,3 +1,9 @@
+# 0.16.0 — My courses and manual Project updates
+
+- Browse saved packages, study one course or refresh its saved text. Compare public files with the last manually confirmed upload. Prepare a separate folder of source changes and review removals and settings separately.
+- Verify the local package again before staging or recording an upload. Avoid random PDF trailer IDs on repeat builds. No external calls, automatic deletions, parser revision changes or database migrations.
+- Earlier installations can use **Refresh saved courses** without reprocessing documents. See [Manage Project updates](STUDY.md#manage-project-updates).
+
 # 0.15.1 — saved-page search and recoverable desktop updates
 
 - Find page excerpts in English or Hebrew with local SQLite search. Copy one excerpt with its source, original page and review flags. Private notes require a one-time opt-in for copying.

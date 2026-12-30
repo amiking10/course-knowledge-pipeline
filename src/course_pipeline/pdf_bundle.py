@@ -73,7 +73,8 @@ def export_pdf_bundle(store: Store, source_dir: Path, output_pdf: Path) -> dict:
         bundle.set_metadata({'title':'Course source visual archive',
                              'subject':'Original course PDF pages grouped with bookmarks'})
         temp=output_pdf.with_suffix('.partial.pdf')
-        bundle.save(temp,garbage=3,deflate=True)
+        # A random trailer ID alone would make unchanged course PDFs look new.
+        bundle.save(temp,garbage=3,deflate=True,no_new_id=True)
         temp.replace(output_pdf)
     finally:
         bundle.close()
