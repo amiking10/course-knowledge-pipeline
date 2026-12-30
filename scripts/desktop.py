@@ -14,7 +14,6 @@ from contextlib import closing
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
-COURSES = DATA / "courses"
 ENGINE = ROOT / ".venv" / "Scripts" / "python.exe"
 LOG = DATA / "desktop.log"
 PAPER, INK, MUTED, TEAL = "#f5f7f9", "#132d3f", "#476174", "#006e60"
@@ -46,7 +45,9 @@ def start_worker(source, cache_only, repair, queue):
         queue.put(("progress", pct, msg))
 
     def run(args, hint, *, probe=False):
-        proc = subprocess.Popen([str(a) for a in args], cwd=ROOT, stdin=subprocess.DEVNULL,
+        # Isolated Python ignores PYTHONUTF8. Request UTF-8 explicitly for Windows pipes.
+        command = [str(args[0]), "-X", "utf8", *map(str, args[1:])]
+        proc = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                 encoding="utf-8", errors="replace", shell=False,
                                 env={**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"},
@@ -79,9 +80,12 @@ def start_worker(source, cache_only, repair, queue):
             imports = "import pymupdf, course_pipeline.desktop_runner"
             if not cache_only:
                 imports += ", docling.document_converter"
+            imports += ("; from pathlib import Path; "
+                        "assert Path(course_pipeline.desktop_runner.__file__).resolve().is_relative_to(Path.cwd() / 'src')")
             check = [ENGINE, "-I", "-c", imports]
             marker = ROOT / ".venv" / "uni-verse-setup-pending"
-            if repair or not ENGINE.exists() or (marker.exists() and not cache_only) or not run(check, "", probe=True):
+            if (repair or not ENGINE.exists() or (marker.exists() and not cache_only)
+                    or not run(check, "", probe=True)):
                 if not ENGINE.exists():
                     send(0, "Creating the local workspace")
                     python = Path(sys.executable).with_name("python.exe")

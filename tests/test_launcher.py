@@ -117,6 +117,7 @@ def test_worker_propagates_failure_and_streams_progress(tmp_path, monkeypatch):
             returncode = 1
             def __enter__(self): return self
             def __exit__(self, *args): pass
+        assert args[0][1:3] == ["-X", "utf8"]
         assert kwargs["shell"] is False
         return Process()
     monkeypatch.setattr(desktop.subprocess, "Popen", simulated)
