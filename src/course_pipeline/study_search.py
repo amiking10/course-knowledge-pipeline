@@ -54,7 +54,7 @@ class PageFinder:
         return {}
 
     @contextmanager
-    def _connection(self):
+    def connection(self):
         if self.revision == self.course / "INTERNAL":
             db = self.revision / "course.sqlite3"
         else:
@@ -86,7 +86,7 @@ class PageFinder:
         terms = phrases(query, self.glossary)
         if not terms or limit < 1:
             return []
-        with self._connection() as conn:
+        with self.connection() as conn:
             rows = search_rows(conn, terms, limit)
         offsets = self._offsets()
         hits = []

@@ -2,7 +2,7 @@
 
 **Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE prepares study materials locally on Windows. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
 
-**Status** — 0.21.0 development build. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+**Status** — 0.22.0 development build. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
 
 ## Already processed courses?
 

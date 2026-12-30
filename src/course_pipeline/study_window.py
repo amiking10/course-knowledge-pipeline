@@ -9,6 +9,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from .learner import MODES, OUTCOMES, history, progress, priority, plan, prompt, profile, links, prerequisites
 from .learner import settings
+from .ocr_window import PageReview
 from .practice import next_practice, practice_request, exercise_key, event_key, unresolved
 from .study_graph import neighborhood
 from .study_search import PageFinder, citation
@@ -253,6 +254,8 @@ class Desk:
         if self.rows:
             self.center.set(self.rows[0]["name"])
         self.map_topic()
+        self.ocr = PageReview(tabs, course, revision, self.data)
+        tabs.add(self.ocr, text="OCR")
         self.schedule()
 
     def render_links(self):

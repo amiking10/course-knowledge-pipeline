@@ -122,13 +122,13 @@ def test_earlier_saved_revision_needs_one_offline_refresh(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "win32" and not os.getenv("DISPLAY"), reason="Needs a desktop")
-def test_manager_ui_checks_and_confirms_without_network(tmp_path, monkeypatch):
+def test_manager_ui_checks_and_confirms_without_network(tk_session, tmp_path, monkeypatch):
     import tkinter as tk
     from course_pipeline import course_manager
     a, b = course(tmp_path, "A"), course(tmp_path, "B")
     refresh(a)
     refresh(b)
-    window = tk.Tk()
+    window = tk.Toplevel(tk_session)
     window.withdraw()
     try:
         manager = course_manager.Manager(SimpleNamespace(root=window), tmp_path)

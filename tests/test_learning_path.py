@@ -83,11 +83,11 @@ def test_typed_graph_prerequisites_and_persistent_plan(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "win32" and not os.getenv("DISPLAY"), reason="Needs a desktop")
-def test_learning_desk(tmp_path):
+def test_learning_desk(tk_session, tmp_path):
     import tkinter as tk
     from course_pipeline.study_window import Desk
     root, revision, _ = materials(tmp_path)
-    ui = tk.Tk()
+    ui = tk.Toplevel(tk_session)
     ui.withdraw()
     try:
         desk = Desk(ui, root, revision)

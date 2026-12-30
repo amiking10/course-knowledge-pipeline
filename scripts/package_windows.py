@@ -51,7 +51,9 @@ assert Path(sys.prefix).resolve() == root / 'runtime', sys.prefix
 sys.path.insert(0, str(root / 'src'))
 from course_pipeline import __version__
 from course_pipeline.course_manager import Manager
-from course_pipeline.core import Store
+from course_pipeline.core import Store, Page
+from course_pipeline.saved_courses import refresh
+from course_pipeline.study_window import Desk
 with Store(':memory:') as store:
     assert not store.sources()
 ui = runpy.run_path(str(root / 'scripts/desktop.py'))
@@ -61,6 +63,22 @@ w.update()
 manager = app.open_manager()
 w.update()
 manager.close()
+course = Path.cwd() / 'demo'
+source = Path.cwd() / 'synthetic'
+source.mkdir()
+(source / 'test.pdf').write_bytes(b'placeholder')
+with Store(course / 'INTERNAL/course.sqlite3') as store:
+    store.scan(source)
+    row = store.sources()[0]
+    store.save_pages(row['source_id'], [Page(1,'Sampling and bandwidth',[],[],'hybrid')], 'hybrid', row['sha256'])
+revision, report = refresh(course)
+assert report['parsed'] == 0
+desk = Desk(w, course, revision)
+w.update()
+desk.next()
+assert 'Sampling' in w.clipboard_get() or 'sampling' in w.clipboard_get().lower() or 'bandwidth' in w.clipboard_get().lower()
+desk.record('Hint')
+assert len(desk.events) == 1
 w.destroy()
 print('Portable desktop started', __version__)
 """

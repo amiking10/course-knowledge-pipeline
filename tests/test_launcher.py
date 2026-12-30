@@ -181,10 +181,10 @@ def test_worker_propagates_failure_and_streams_progress(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "win32" and not os.getenv("DISPLAY"), reason="Needs a desktop")
-def test_real_window_selection_success_failure_and_copy(course, monkeypatch):
+def test_real_window_selection_success_failure_and_copy(tk_session, course, monkeypatch):
     import tkinter as tk
     src, out = course
-    root = tk.Tk()
+    root = tk.Toplevel(tk_session)
     root.withdraw()
     try:
         ui = desktop.Window(root)

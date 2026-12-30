@@ -260,11 +260,11 @@ def test_private_schedule_and_history(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "win32" and not os.getenv("DISPLAY"), reason="Needs a desktop")
-def test_window_roundtrip(tmp_path):
+def test_window_roundtrip(tk_session, tmp_path):
     import tkinter as tk
     from course_pipeline.study_window import Desk
     root = course(tmp_path)
-    ui = tk.Tk()
+    ui = tk.Toplevel(tk_session)
     ui.withdraw()
     try:
         desk = Desk(ui, root, refresh(root)[0])
