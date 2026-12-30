@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .cli import main as cli
 from .core import Store
+from .saved_courses import snapshot
 from .exporter import export_project
 from .knowledge import build_knowledge
 from .pdf_bundle import export_pdf_bundle
@@ -86,6 +87,10 @@ def prepare(source, course, *, cache_only=False, backend="hybrid"):
                     raise ValueError("Files or cache changed. Turn off saved-text mode to update this course.")
                 parsed, reused = 0, scan["unchanged"]
         else:
+            if db.exists():
+                # Retain a recovery point even if the next parse or verification fails.
+                recovery = Path(tempfile.mkdtemp(dir=private, prefix="before-update-"))
+                snapshot(db, recovery / db.name)
             progress(8, "Reading new or changed documents")
             result = cli(["--db", str(db), "--brief", "--report-file", str(work / "parse.json"),
                           "parse", str(source), "--backend", backend, "--progress"])

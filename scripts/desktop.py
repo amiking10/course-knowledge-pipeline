@@ -182,10 +182,83 @@ class Window:
         self.repair.pack(side="left")
         self.log = button(bottom, "Open log", lambda: self.open_result("log"))
         self.log.pack(side="right")
+        self.study = button(bottom, "Study", self.open_study)
+        self.study.pack(side="left", padx=(8, 0))
+        self.refresh = button(bottom, "Refresh saved courses", self.refresh_saved)
+        self.refresh.pack(side="left", padx=(8, 0))
         self.controls()
 
+    def refresh_saved(self):
+        value = self.dialog.askdirectory(title="Select the previous UNI-VERSE folder or data/courses", mustexist=True)
+        if not value:
+            return
+        self.busy = True
+        self.controls()
+        self.bar.config(mode="indeterminate")
+        self.bar.start()
+        self.status.config(text="Reading saved courses only. No parsing or downloads.", fg=MUTED)
+        threading.Thread(target=self.refresh_worker, args=(value,), daemon=True).start()
+        self.root.after(120, self.poll)
+
+    def refresh_worker(self, folder):
+        try:
+            from course_pipeline.saved_courses import refresh_all
+            ready, errors = refresh_all(folder, lambda msg: self.queue.put(("progress", None, msg)))
+            self.queue.put(("refreshed", ready, errors))
+        except Exception as exc:
+            self.queue.put(("error", 0, str(exc)))
+
+    def show_saved(self, courses, errors):
+        import tkinter as tk
+        from tkinter import ttk
+        w = tk.Toplevel(self.root)
+        w.title("UNI-VERSE  |  Saved courses")
+        box = ttk.Frame(w, padding=18)
+        box.pack(fill="both", expand=True)
+        ttk.Label(box, text="Saved text only   /   0 documents parsed", font=("Segoe UI", 13, "bold")).pack(anchor="w")
+        ttk.Label(box, text="Select a course to study. For an existing Project, replace only COURSE_INDEX.md "
+                  "and copy the new instructions. Keep personal preferences. Original files were not rechecked.",
+                  wraplength=550).pack(anchor="w", pady=8)
+        choices = tk.Listbox(box, width=74, height=9, exportselection=False)
+        choices.pack(fill="both", expand=True)
+        for course, (_, report) in courses.items():
+            choices.insert("end", f'{course.name}   /   {report["reused"]} sources   /   {report["pages"]} pages   /   {report["source"]}')
+        if courses:
+            choices.selection_set(0)
+        for course, message in errors.items():
+            ttk.Label(box, text=f"Skipped {course.name}: {message}", foreground="#a22b24", wraplength=550).pack(anchor="w")
+
+        def study():
+            if choices.curselection():
+                course = list(courses)[choices.curselection()[0]]
+                self.desk(course, courses[course][0])
+        choices.bind("<Double-1>", lambda e: study())
+        ttk.Button(box, text="Study selected course", command=study,
+                   state="normal" if courses else "disabled").pack(pady=(10, 0))
+
+    def desk(self, course, revision):
+        from course_pipeline.study_window import Desk
+        try:
+            Desk(self.root, course, revision)
+        except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
+            self.alert.showerror("Cannot open study data", str(exc))
+
+    def open_study(self):
+        from course_pipeline.saved_courses import recent_study
+        if self.result:
+            course = self.result
+        else:
+            value = self.dialog.askdirectory(title="Select one saved course under data/courses", mustexist=True)
+            if not value:
+                return
+            course = Path(value).resolve()
+        try:
+            self.desk(course, recent_study(course))
+        except (OSError, ValueError) as exc:
+            self.alert.showinfo("Saved course", str(exc))
+
     def controls(self):
-        for b in [self.choose, self.repair, self.cache]:
+        for b in [self.choose, self.repair, self.cache, self.study, self.refresh]:
             b.configure(state="disabled" if self.busy else "normal")
         self.go.configure(state="normal" if self.source and not self.busy else "disabled")
         for b in self.outputs:
@@ -202,9 +275,11 @@ class Window:
             self.alert.showerror("Cannot select this course", str(exc))
             return
         self.source, self.result = Path(value), None
+        self.saved.set((destination(value) / "INTERNAL/course.sqlite3").is_file())
         self.path.config(text=value if len(value) <= 46 else "…" + value[-45:], fg=INK)
         self.bar["value"] = 0
-        self.status.config(text="Ready. New or changed files will be processed unless saved-text mode is on.", fg=MUTED)
+        self.status.config(text="Existing course. Saved-text mode enabled." if self.saved.get() else
+                           "New course. Documents will be processed.", fg=MUTED)
         self.caption.config(text="After verification")
         self.controls()
 
@@ -241,11 +316,15 @@ class Window:
                 self.busy = False
                 self.bar.stop()
                 self.bar.config(mode="determinate", value=0 if kind == "error" else 100)
-                if kind == "error":
+                if kind == "refreshed":
+                    self.status.config(text=f"{len(value)} ready   /   {len(msg)} skipped   /   0 parsed", fg=TEAL)
+                    self.show_saved(value, msg)
+                elif kind == "error":
                     self.status.config(text=msg[:280], fg="#a22b24")
                     self.caption.config(text="Check the issue and retry")
                 elif value:
                     self.result = value
+                    self.saved.set(True)
                     self.caption.config(text="Package verified. Review before uploading.", fg=TEAL)
                 else:
                     self.status.config(text="Setup complete. Choose a course to begin.", fg=TEAL)
@@ -278,6 +357,7 @@ class Window:
 if __name__ == "__main__":
     import tkinter as tk
     import ctypes
+    sys.path.insert(0, str(ROOT / "src"))
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
     # Two independent windows must not publish to the same course at once.
     mutex = ctypes.windll.kernel32.CreateMutexW(None, False, r"Local\UNI-VERSE-Course-Builder")

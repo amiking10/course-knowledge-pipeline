@@ -1,0 +1,187 @@
+import json
+import os
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+from course_pipeline import parsers
+from course_pipeline.benchmark import score
+from course_pipeline.core import Store, Page
+from course_pipeline.exporter import export_project
+from course_pipeline.learner import history, progress, profile, prompt, plan
+from course_pipeline.prepared_retrieval import PreparedRetrievalIndex
+from course_pipeline.saved_courses import courses, refresh, refresh_all, recent_study
+
+
+def course(tmp_path, name="Test", documents=None):
+    root = tmp_path / "data/courses" / name
+    originals = tmp_path / "originals" / name
+    originals.mkdir(parents=True)
+    if documents is None:
+        documents = {
+            "Exam 2025A.pdf": ["# Scheduling\nQuestion 1 (15 points)\n(a) Deadlock",
+                               "(b) Explain deadlock\nQuestion 2\nContext switch"],
+            "Exam 2025A solutions.pdf": ["Solution 1\nAnswer text", "Solution 2"],
+            "Lecture 1.pptx": ["## Basics\nA requires B\nContext switch", "Deadlock"],
+        }
+    with Store(root / "INTERNAL/course.sqlite3") as s:
+        for file in documents:
+            (originals / file).write_text(file, encoding="utf-8")
+        s.scan(originals)
+        for row in s.sources():
+            s.save_pages(row["source_id"], [
+                Page(i, text, [], [], "hybrid")
+                for i, text in enumerate(documents[row["relative_path"]], 1)
+            ], "hybrid", row["sha256"])
+        export_project(s, root / "UPLOAD_TO_CHATGPT")
+    (root / "UPLOAD_TO_CHATGPT/COURSE_INDEX.md").write_text("old index")
+    (root / "INTERNAL/PROJECT_INSTRUCTIONS.md").write_text("my own notes")
+    return root
+
+
+def test_offline_batch_is_non_destructive_and_reproducible(tmp_path, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("no parser, scan or download on saved courses")
+    roots = [course(tmp_path, name) for name in ("OS", "EE_LAB", "RX_TX")]
+    for name in ("parse", "parse_docling", "parse_pymupdf_diagnostic"):
+        monkeypatch.setattr(parsers, name, forbidden)
+    monkeypatch.setattr(Store, "scan", forbidden)
+    old = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    assert courses(roots[0] / "UPLOAD_TO_CHATGPT") == [roots[0]]
+    ready, errors = refresh_all(tmp_path)
+    assert len(ready) == 3 and not errors
+    for root in roots:
+        stage, report = ready[root]
+        assert report["parsed"] == 0 and report["pages"] == 6
+        assert recent_study(root) == stage
+        assert (stage / "backup/PROJECT_INSTRUCTIONS.md").read_text() == "my own notes"
+        assert (stage / "backup/COURSE_INDEX.md").read_text() == "old index"
+        with Store(stage / "backup/course.sqlite3") as db:
+            assert len(db.sources()) == 3
+        next_stage, _ = refresh(root)
+        assert stage != next_stage
+        assert (stage / "COURSE_INDEX.md").read_bytes() == (next_stage / "COURSE_INDEX.md").read_bytes()
+    assert all(f.read_bytes() == data for f, data in old.items())
+
+
+def test_export_only_without_database_or_originals(tmp_path):
+    root = course(tmp_path)
+    db = root / "INTERNAL/course.sqlite3"
+    db.unlink()
+    revision, result = refresh(root)
+    assert result["source"] == "archived Markdown" and not db.exists()
+    assert result["pages"] == 6 and result["parsed"] == 0
+    assert "Study navigation" in (revision / "COURSE_INDEX.md").read_text(encoding="utf-8")
+    bundle = root / "UPLOAD_TO_CHATGPT/course_sources_001.md"
+    bundle.write_text(bundle.read_text(encoding="utf-8").replace("| id ", "| id x", 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="page ID"):
+        refresh(root)
+    assert recent_study(root) == revision
+
+
+@pytest.mark.parametrize("damage", ["bundle", "hash", "missing", "corrupt"])
+def test_bad_courses_do_not_stop_healthy_neighbors(tmp_path, damage):
+    bad, good = course(tmp_path, "A"), course(tmp_path, "B")
+    db = bad / "INTERNAL/course.sqlite3"
+    if damage == "bundle":
+        (bad / "UPLOAD_TO_CHATGPT/course_sources_001.md").write_text("bad")
+    elif damage == "corrupt":
+        db.write_bytes(b"invalid")
+    else:
+        with Store(db) as store, store.conn:
+            store.conn.execute("UPDATE sources SET last_parsed_hash = NULL" if damage == "hash"
+                               else "DELETE FROM pages WHERE page_no=1")
+    ready, errors = refresh_all(tmp_path / "data")
+    assert list(ready) == [good] and list(errors) == [bad]
+    assert not list((bad / "INTERNAL").glob("study-*"))
+
+
+def test_structure_and_exam_links(tmp_path):
+    root = course(tmp_path)
+    rev, _ = refresh(root)
+    data = json.loads((rev / "STUDY_MAP.json").read_text(encoding="utf-8"))
+    q1, q2 = [q for q in data["questions"] if q["role"] == "question"]
+    assert (q1["start"], q1["end"], q1["points"]) == (1, 2, 15)
+    assert q1["parts"] == [["a", 1], ["b", 2]]
+    assert q2["answer_candidate"] == ["Exam 2025A solutions.pdf", 2, 2]
+    assert data["exam_count"] == 1 and data["relations"] == [
+        dict(left="A", relation="requires", right="B", source="Lecture 1.pptx", page=1)]
+    assert data["documents"][-1]["sections"][0] == [2, "Basics", 1]
+    assert data["glossary"]["context switch"][2] == "החלפת הקשר"
+
+
+def test_collision_and_inline_hebrew_answers(tmp_path):
+    root = course(tmp_path, documents={"Exam_A.pdf": ["Question 1"],
+        "Exam_A Solutions.pdf": ["Solution 1"], "Exam_A Answers.pdf": ["Answer 1"],
+        "Lecture.pdf": ["שאלה 2 מתוך 3", "שאלה 2 מתוך 3 · תשובה", "New topic"]})
+    data = json.loads((refresh(root)[0] / "STUDY_MAP.json").read_text(encoding="utf-8"))
+    questions = [q for q in data["questions"] if q["role"] == "question"]
+    assert "answer_candidate" not in questions[0]
+    assert questions[-1]["answer_candidate"] == ["Lecture.pdf", 2, 2]
+
+
+def test_bilingual_and_groups(tmp_path):
+    root = course(tmp_path)
+    with Store(root / "INTERNAL/course.sqlite3") as s:
+        idx = PreparedRetrievalIndex(s)
+        assert "Context switch" in idx.search("מה קורה בהחלפת הקשר?")[0]["excerpt"]
+        assert idx.search("קיפאון")
+        assert not idx.search("קיטוב")
+    pages = [dict(source="a", page=i) for i in (1, 2, 3)]
+    case = dict(question="q", required_groups=[[pages[0]], pages[1:]])
+    partial = score(case, pages[:1])
+    assert partial["hit"] and partial["recall"] == .5 and not partial["complete"]
+    assert score(case, [pages[0], pages[2]])["complete"]
+    assert not score(dict(question="q", expected=pages), pages[:2])["complete"]
+
+
+def test_private_schedule_and_history(tmp_path):
+    today = date(2026, 12, 30)
+    root = course(tmp_path)
+    private = root / "INTERNAL"
+    topics = [dict(name=str(i), exam_count=i, refs=[("a", 1)]) for i in range(12)]
+    for outcome in ["Independent", "Independent", "Hint"]:
+        events = history(private, ("0", outcome, today.isoformat(), "mistake"))
+        r = progress(events)["0"]
+        if outcome == "Independent":
+            assert r["streak"] == 1
+    assert r["streak"] == 0 and r["due"] == today + timedelta(days=1)
+    assert "mistake" in profile(topics, events, today)
+    assert "mistake" in prompt(topics[0], "Review", r)
+    days, missed = plan(topics, events, today, today + timedelta(days=2), 40)
+    assert len(missed) == 4 and max(map(len, days.values())) == 4
+    assert all(d < today + timedelta(days=2) for d in days)
+    with pytest.raises(ValueError):
+        plan(topics, events, today, today, 40)
+    rev, _ = refresh(root)
+    assert history(private) == events
+    assert "mistake" not in (rev / "COURSE_INDEX.md").read_text(encoding="utf-8")
+    assert not (root / "UPLOAD_TO_CHATGPT/learning.sqlite3").exists()
+    assert not history(course(tmp_path, "other") / "INTERNAL")
+
+
+@pytest.mark.skipif(sys.platform != "win32" and not os.getenv("DISPLAY"), reason="Needs a desktop")
+def test_window_roundtrip(tmp_path):
+    import tkinter as tk
+    from course_pipeline.study_window import Desk
+    root = course(tmp_path)
+    ui = tk.Tk()
+    ui.withdraw()
+    try:
+        desk = Desk(ui, root, refresh(root)[0])
+        ui.update_idletasks()
+        desk.filter.set("deadlock")
+        desk.note.insert(0, "remember")
+        desk.record("Hint")
+        desk.copy_prompt()
+        assert "remember" in ui.clipboard_get()
+        desk.copy_question()
+        assert "question 1" in ui.clipboard_get()
+        desk.reveal()
+        assert "solutions" in desk.status.get()
+        desk.schedule()
+        assert "10-minute" in desk.schedule_text.get("1.0", "end")
+    finally:
+        ui.destroy()
