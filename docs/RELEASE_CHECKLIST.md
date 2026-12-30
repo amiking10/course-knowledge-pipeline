@@ -12,6 +12,7 @@ Use this checklist before a live demo, alpha pilot or investor presentation. **A
 - [ ] A new Windows user can follow the top-level README from a clean checkout, run `scripts/setup_windows.ps1` and build an authorized sample course without verbal help.
 - [ ] The script rejects source files inside the cloned Git repository and stores each course in an isolated `data/courses/<course>` directory.
 - [ ] New course: all source files appear in the manifest and all original PDF pages map into the visual archive; the strict export check passes.
+- [ ] Refresh a previous database with the same backend. Confirm zero documents parsed, all reused, the expected original pages and a successful `verify-export` with `--strict-indexes --compact-upload`. Repeat with `-WithKnowledge` and verify the full layout without `--compact-upload`.
 - [ ] Update a course: unchanged documents are not re-parsed; a changed PDF is re-parsed, stale exports are replaced, and another course is unchanged.
 - [ ] The generated **single** `INTERNAL/PROJECT_INSTRUCTIONS.md` is pasted into the corresponding ChatGPT Project; only files in `UPLOAD_TO_CHATGPT` are uploaded as Project sources.
 - [ ] Test real questions involving one formula, one diagram and one ambiguous extraction against original course PDFs and record observed failures.

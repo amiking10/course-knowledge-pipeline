@@ -7,6 +7,8 @@ For each course, the pipeline now separates generated content into two folders:
 - **data/courses/COURSE/UPLOAD_TO_CHATGPT/** — page-linked Markdown, study indexes, original visual PDF and provenance manifests. Select these files for Project Sources.
 - **data/courses/COURSE/INTERNAL/** — local SQLite database, quality/review reports, machine-readable diagnostics, `PROJECT_INSTRUCTIONS.md` and COURSE_WORKFLOW.md. Do not upload the entire INTERNAL folder.
 
+The default compact upload preserves the page-linked text. `COURSE_INDEX.md` groups consecutive matches and adds recurring technical identifiers. When switching from a full upload, remove any old `COURSE_KNOWLEDGE.md` from Project sources and replace the instructions. Use the original file page for citations and label printed slide numbers separately.
+
 After new lecture files are added to the original course directory, rerun the same PowerShell command and replace previously uploaded Project files with the newly generated files in UPLOAD_TO_CHATGPT. There is no automatic synchronization.
 
 The upload package is machine-verified to exclude unexpected files, including SQLite and QA reports. This is an **artifact separation safeguard**, not a security boundary against intentional source manipulation or an assurance of extraction correctness.
@@ -64,7 +66,7 @@ flowchart LR
 | course_sources_*.md | Page-scoped Markdown with original source/page headings | Upload all |
 | INDEX.md | Source inventory and backend | Upload |
 | COURSE_INDEX.md | Searchable topic occurrences | Upload |
-| COURSE_KNOWLEDGE.md | Automatically matched evidence; not verified relationships | Optional |
+| COURSE_KNOWLEDGE.md | Automatically matched evidence | Local by default, upload with `-WithKnowledge` |
 | course_original_visuals.pdf | Visual authority, original page content | Upload |
 | course_original_visuals.manifest.json | Map original source/page to merged page numbers | Optional |
 | QUALITY_REPORT.* | Extraction flags and unresolved issues | Inspect before upload |

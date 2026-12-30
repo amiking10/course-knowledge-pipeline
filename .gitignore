@@ -22,3 +22,13 @@ build/
 *.pdf
 *.pptx
 *.docx
+
+# Course exports with custom output roots and local tooling caches
+**/UPLOAD_TO_CHATGPT/
+**/INTERNAL/
+*.sqlite3-journal
+*.sqlite-journal
+*.db-journal
+.ruff_cache/
+.coverage
+htmlcov/

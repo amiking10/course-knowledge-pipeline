@@ -151,12 +151,14 @@ def main(argv=None):
         elif args.command=='scan':
             outcome=store.scan(args.source_dir)
         elif args.command=='parse':
-            root=args.source_dir.resolve();store.scan(root)
+            root = args.source_dir.resolve()
+            scan = store.scan(root)
             failures=[]; reports=[]
             pending=store.pending(args.backend)
-            total=len(pending)
+            total = len(pending)
+            reused = scan['added'] + scan['changed'] + scan['unchanged'] - total
             if args.progress:
-                print(f'[PARSE] {total} document(s) require processing; unchanged documents are reused.', file=sys.stderr,flush=True)
+                print(f'[PARSE] {total} document(s) require processing; reusing {reused} cached document(s).', file=sys.stderr,flush=True)
             for completed,source in enumerate(pending,1):
                 if args.progress:
                     print(f'[PARSE] Starting {completed}/{total}: {source["relative_path"]}', file=sys.stderr,flush=True)
@@ -187,7 +189,8 @@ def main(argv=None):
                         print(f'[PARSE {percent:3d}%] {completed}/{total} processed: {source["relative_path"]}', file=sys.stderr,flush=True)
             if args.progress and not total:
                 print('[PARSE 100%] No new or modified documents to parse.', file=sys.stderr,flush=True)
-            outcome={'parsed':len(reports),'failures':failures,'reports':reports,
+            outcome={'parsed':len(reports),'reused':reused,'scan':scan,
+                     'failures':failures,'reports':reports,
                      'backend':args.backend,'production_ready':False, 'note':'Requires verified visual/text fidelity and retrieval benchmark'}
         elif args.command=='search':
             outcome=[{'source':r['relative_path'],'page':r['page_no'],
@@ -233,7 +236,7 @@ def main(argv=None):
         args.report_file.write_text(json.dumps(outcome,ensure_ascii=False,indent=2),encoding='utf-8')
     if args.brief:
         if args.command=='parse':
-            print(f"Parsed {outcome['parsed']} document(s); {len(outcome['failures'])} failures.")
+            print(f"Parsed {outcome['parsed']} document(s), reused {outcome['reused']}, failures {len(outcome['failures'])}.")
             for issue in outcome['failures']:
                 print(f"  FAILED: {issue['source']}: {issue['error']}",file=sys.stderr)
         elif args.command=='quality-report':

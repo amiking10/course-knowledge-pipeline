@@ -17,12 +17,15 @@ def make_store(tmp_path):
         'hybrid',source['sha256'])
     return store,source
 
-def test_prepared_index_matches_previous_scores(tmp_path):
+def test_prepared_index_keeps_ranking_and_legacy_result_keys(tmp_path):
     store,source=make_store(tmp_path)
     try:
         index=PreparedRetrievalIndex(store)
-        for q in ['Round Robin','kernel','process context switch']:
+        expected = {'Round Robin': [1, 3, 2], 'kernel': [2], 'process context switch': [3, 1, 2]}
+        for q, pages in expected.items():
             original=hybrid_search(store,q,limit=3)
+            assert [hit['page'] for hit in original] == pages
+            assert set(original[0]) == {'source', 'source_id', 'page', 'score', 'excerpt'}
             prepared=index.search(q,limit=3)
             assert [(r['page'],r['score']) for r in prepared]==[
                    (r['page'],r['score']) for r in original]
@@ -64,6 +67,7 @@ def test_long_excerpt_covers_match_and_keeps_review_flag(tmp_path):
         hit = PreparedRetrievalIndex(store).search("TLB miss")[0]
         assert "TLB miss" in hit["excerpt"] and hit["excerpt"] in text
         assert len(hit["excerpt"]) == 600
+        assert hybrid_search(store, "TLB miss")[0]["excerpt"] == hit["excerpt"]
         assert hit["flags"] == ["review"]
 
 
@@ -91,3 +95,4 @@ def test_image_only_pages_do_not_break_prepared_search(tmp_path):
         store.save_pages(source["source_id"], [Page(1, "", [], ["visual_review"], "hybrid")],
                          "hybrid", source["sha256"])
         assert PreparedRetrievalIndex(store).search("example") == []
+        assert hybrid_search(store, "example") == []

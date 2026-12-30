@@ -2,7 +2,7 @@
 
 **Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE is a local Windows/Python document extraction and packaging tool, **not** a hosted website or a chatbot. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
 
-**Status:** pre-freeze developer prototype. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+**Status:** 0.13.0 development build on `main`. Release validation is pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
 
 ## Start here — Windows, first time
 
@@ -29,11 +29,16 @@ Open **PowerShell** and run:
 cd "$HOME\Documents"
 git clone https://github.com/amiking10/course-knowledge-pipeline.git
 cd course-knowledge-pipeline
-git fetch origin
-git switch --track origin/feature/uni-verse-course-workflow
 ```
 
-If this branch is already checked out (existing users), run `git switch feature/uni-verse-course-workflow` followed by `git pull --ff-only` instead. **Until the freeze release is merged into main, the feature branch is the version documented here.** Do not download only individual `.py` files; clone the complete repository.
+**Upgrading an existing checkout** — keep your current checkout and its local `data` directory. Check `git status --short` first. Save any local edits before switching branches. From the repository directory run
+
+```powershell
+git switch main
+git pull --ff-only
+```
+
+If you already used the editable Windows setup, continue at [step 8](#8-add-a-lecture-or-refresh-a-course). Keep your SQLite database to reuse previous extractions.
 
 ### 3. Install UNI-VERSE — one time
 
@@ -133,7 +138,13 @@ course-knowledge-pipeline/
 
 ### 8. Add a lecture or refresh a course
 
-Copy the new PDF into the **same original course folder** and rerun the **same** `run_pipeline.ps1` command. Review the new quality report, then **replace the previous UNI-VERSE-generated files in that ChatGPT Project**; uploads do not synchronize automatically. Re-copy the updated `PROJECT_INSTRUCTIONS.md` if needed. Keep different courses in different Projects and input folders.
+**The 0.13.0 upgrade does not require a full parse.** Keep the same source folder, backend, course name and database. The default database is `data/courses/<course>/INTERNAL/course.sqlite3`. If you used a custom output or database path, keep that setting too.
+
+1. Put any new lectures in the original course folder and repeat the command from step 5 with the same options. Omit `-WithKnowledge` for the compact package.
+2. Check the parse summary. For six cached documents, `Parsed 0 document(s), reused 6, failures 0` means the runner checked file hashes and reused every extraction. It still rebuilds indexes, exports and reports.
+3. Review `QUALITY_REPORT.html`, then **replace the previous UNI-VERSE-generated files in that ChatGPT Project** and paste the new `INTERNAL/PROJECT_INSTRUCTIONS.md`. Remove the old `COURSE_KNOWLEDGE.md` from Project sources if absent from the new upload. Keep the originals and local database.
+
+New or modified files and documents with missing extraction data are parsed as needed. A missing database, a different backend or a new parser revision can require processing the entire course. A database bound to a different source directory is rejected. For scheduled updates, use the same `-Backend` as manual runs.
 
 ## Quick checks and common problems
 

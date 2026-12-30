@@ -132,3 +132,60 @@ def test_runner_generates_private_audit_and_stage_logs():
     assert "'content_audit'" in script
     assert "'project-instructions'" in script
     assert "'PROJECT_INSTRUCTIONS.md'" in script
+
+
+def test_refresh_reuses_cache_and_only_parses_modified_file(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "OS"
+    root.mkdir()
+    from course_pipeline.cli import parse
+
+    def write_pdf(name, body):
+        with pymupdf.open() as doc:
+            doc.new_page().insert_text((50, 80), body)
+            (root / name).write_bytes(doc.tobytes())
+
+    for name in ("a.pdf", "b.pdf"):
+        write_pdf(name, "original")
+    db = tmp_path / "course.sqlite3"
+    calls = []
+
+    def extract(path, backend):
+        calls.append(path.name)
+        return parse(path, backend)
+
+    monkeypatch.setattr("course_pipeline.cli.parse", extract)
+    args = ["--db", str(db), "--brief", "parse", str(root), "--backend", "pymupdf-diagnostic"]
+    assert main(args)["parsed"] == 2
+    calls.clear()
+    with Store(db) as store:
+        before = store.conn.total_changes
+        assert store.scan(root)["unchanged"] == 2
+        assert store.conn.total_changes == before
+        assert len(store.pending("docling")) == 2
+    assert main(args)["reused"] == 2
+    assert "Parsed 0 document(s), reused 2, failures 0" in capsys.readouterr().out
+    assert calls == []
+    write_pdf("a.pdf", "modified")
+    result = main(args)
+    assert (result["parsed"], result["reused"], result["scan"]["changed"]) == (1, 1, 1)
+    assert calls == ["a.pdf"]
+
+
+def test_missing_cache_or_metadata_triggers_parse(tmp_path):
+    root = tmp_path / "course"
+    root.mkdir()
+    (root / "lecture.pdf").write_bytes(b"lecture")
+    with Store(tmp_path / "course.sqlite3") as store:
+        store.scan(root)
+        row = store.sources()[0]
+        for damage in (
+            "UPDATE sources SET last_backend=NULL",
+            "UPDATE sources SET last_parser_version=NULL",
+            "UPDATE sources SET last_parser_version='old'",
+            "DELETE FROM pages",
+        ):
+            store.save_pages(row["source_id"], [Page(1, "text", [], [], "hybrid")],
+                             "hybrid", row["sha256"])
+            assert not store.pending("hybrid")
+            store.conn.execute(damage)
+            assert len(store.pending("hybrid")) == 1

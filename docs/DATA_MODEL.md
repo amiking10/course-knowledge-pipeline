@@ -17,7 +17,7 @@ UNI-VERSE stores its **local source registry, extracted pages and full-text inde
 | last_parsed_hash | Input source hash used for last successful parse |
 | last_parser_version | Last parser revision used |
 
-**Freshness invariant:** Search and normal text export require an active source and last_parsed_hash equal to current sha256. A changed file is reparsed before a new export. The parser version and backend also determine whether an extraction is pending.
+**Freshness invariant:** Search and normal text export require an active source and last_parsed_hash equal to current sha256. A changed file is reparsed before a new export. Reuse requires matching hash, backend, parser revision and at least one cached page. Missing metadata triggers parsing. Package version 0.13.0 changes neither the schema nor the parser revision.
 
 ### pages
 
@@ -37,9 +37,9 @@ SQLite FTS5 index of source_id, page_no and body. Used for local lexical retriev
 
 - **Hybrid extraction:** A page body may preserve separately marked Docling and secondary PyMuPDF evidence when extractors disagree.
 - **Optional semantic retrieval:** Embeddings cache is stored locally, keyed to source content and model identity. It is not populated by the basic installation.
-- **COURSE_INDEX:** Keyword/alias matches pointing to source pages.
+- **COURSE_INDEX:** Grouped page ranges in Markdown and individual page references in local JSON.
 - **COURSE_KNOWLEDGE:** Explicit topic occurrences and co-mentions on the same page; not a verified semantic knowledge graph.
-- **Export package:** Numbered Markdown bundles, INDEX.md, manifest.json, optionally a visual PDF archive with its own page-map manifest, and QA/knowledge files.
+- **Export package:** Numbered Markdown bundles, INDEX.md, COURSE_INDEX.md, manifest.json and an optional visual PDF with its page map. QA remains local. COURSE_KNOWLEDGE.md is local by default.
 - **Experimental reconstruction sidecars:** RTL, table and Gantt proposals remain outside canonical SQLite content until independently verified.
 
 ## Provenance and integrity
