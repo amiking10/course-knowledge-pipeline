@@ -399,3 +399,31 @@ def test_full_desktop_workflow_keeps_db_backup(tmp_path):
     backups = list((root / "INTERNAL").glob("before-update-*/course.sqlite3"))
     with Store(backups[0]) as store:
         assert len(store.sources()) == 1
+
+
+def test_page_search_translates_original_page_only_for_matching_visual_map(tmp_path):
+    import pymupdf
+    from course_pipeline.desktop_runner import prepare
+    from course_pipeline.study_search import PageFinder, citation
+    root, source = tmp_path / "out", tmp_path / "input"
+    source.mkdir()
+    for name, texts in [("A.pdf", ["Lecture one", "Continued"]),
+                        ("B.pdf", ["Next lecture", "Sampling theorem"])]:
+        with pymupdf.open() as doc:
+            for text in texts:
+                doc.new_page().insert_text((60, 72), text)
+            doc.save(source / name)
+    prepare(source, root, backend="pymupdf-diagnostic")
+    revision, _ = refresh(root)
+    data = json.loads((revision / "STUDY_MAP.json").read_text(encoding="utf-8"))
+    finder = PageFinder(root, revision, data)
+    result = citation(finder.search("sampling")[0])
+    assert "B.pdf • original page 2" in result and "mapped page 4" in result
+    mapping = root / "UPLOAD_TO_CHATGPT/course_original_visuals.manifest.json"
+    records = json.loads(mapping.read_text(encoding="utf-8"))
+    records["sources"].reverse()
+    mapping.write_text(json.dumps(records), encoding="utf-8")
+    assert "mapped page" not in citation(finder.search("sampling")[0])
+    with pytest.raises(ValueError, match="range mismatch"):
+        refresh(root)
+    assert recent_study(root) == revision

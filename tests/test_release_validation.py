@@ -88,6 +88,34 @@ def test_tampered_visual_page_map_fails(tmp_path):
     finally:store.conn.close()
 
 
+@pytest.mark.parametrize("damage", ["missing", "duplicate", "wrong_name", "shifted", "wrong_end",
+                                    "wrong_count", "malformed", "boolean"])
+def test_mapping_must_cover_each_pdf_at_its_correct_position(tmp_path, damage):
+    _, store, dest = package(tmp_path)
+    with store:
+        path = dest / "course_original_visuals.manifest.json"
+        mapping = json.loads(path.read_text(encoding="utf-8"))
+        sources = mapping["sources"]
+        if damage == "missing":
+            sources.clear()
+        elif damage == "duplicate":
+            sources.append(sources[0])
+        elif damage == "malformed":
+            mapping["sources"] = [None]
+        else:
+            sources[0].update({
+                "wrong_name": {"source": "Other.pdf"},
+                "shifted": {"merged_start_page": 2},
+                "wrong_end": {"merged_end_page": 1},
+                "wrong_count": {"original_pages": 1},
+                "boolean": {"merged_start_page": True},
+            }[damage])
+        path.write_text(json.dumps(mapping), encoding="utf-8")
+        report = verify_export(store, dest, require_visuals=True)
+        assert not report["passed"]
+        assert any("Visual PDF" in e for e in report["errors"])
+
+
 def test_bad_manifest_returns_structured_error(tmp_path):
     src,store,dest=package(tmp_path)
     try:

@@ -9,6 +9,7 @@ import json
 import re
 from pathlib import Path
 from .core import PARSER_VERSION, hash_file
+from .pdf_bundle import page_offsets
 
 
 def verify_export(store, export_dir: Path, *, require_visuals: bool = False,
@@ -53,6 +54,7 @@ def verify_export(store, export_dir: Path, *, require_visuals: bool = False,
         if row["last_parser_version"] != PARSER_VERSION:
             errors.append(f"Source parsed by an older parser revision: {row['relative_path']}")
     manifest_ids: set[str] = set()
+    page_counts = {sid: len(store.pages(sid)) for sid in active}
     for item in manifests:
         if not isinstance(item, dict):
             errors.append("Manifest contains a non-object source"); continue
@@ -66,7 +68,7 @@ def verify_export(store, export_dir: Path, *, require_visuals: bool = False,
             continue
         if (item.get("source_path") != source["relative_path"] or
                 item.get("source_sha256") != source["sha256"] or
-                item.get("pages") != len(store.pages(sid)) or
+                item.get("pages") != page_counts[sid] or
                 item.get("backend") != source["last_backend"]):
             errors.append(f"Stale source metadata or page count: {source['relative_path']}")
     if manifest_ids != set(active):
@@ -96,7 +98,7 @@ def verify_export(store, export_dir: Path, *, require_visuals: bool = False,
         matches = list(pattern.finditer(ai_text))
         if len(matches) != len(blocks):
             errors.append("AI recovery section missing source/page/hash provenance")
-        valid = {(row["relative_path"],row["sha256"]): len(store.pages(row["source_id"]))
+        valid = {(row["relative_path"],row["sha256"]): page_counts[row["source_id"]]
                  for row in active.values()}
         for match in matches:
             source_name, number, source_sha = match.groups()
@@ -170,22 +172,20 @@ def verify_export(store, export_dir: Path, *, require_visuals: bool = False,
             "Original visual PDF archive missing; figures and equations may be unavailable")
     else:
         try:
-            import pymupdf
-            with pymupdf.open(archive) as doc:
-                actual_pages = len(doc)
             pdf_manifest = archive.with_suffix(".manifest.json")
             if not pdf_manifest.is_file():
                 errors.append("Visual PDF source-page mapping manifest is missing")
             else:
                 mapping = json.loads(pdf_manifest.read_text(encoding="utf-8"))
-                if mapping.get("total_pages") != actual_pages:
-                    errors.append("Visual PDF page count does not match its mapping")
-                for source in mapping.get("sources", []):
-                    sid = source.get("source_id")
-                    if sid not in active or source.get("source_sha256") != active[sid]["sha256"]:
-                        errors.append(f"Visual PDF mapping references stale source: {sid}")
+                docs = [dict(path=s["relative_path"], source_id=sid, sha256=s["sha256"], pages=page_counts[sid])
+                        for sid, s in active.items()]
+                page_offsets(mapping, docs)
+                import pymupdf
+                with pymupdf.open(archive) as doc:
+                    if mapping["total_pages"] != len(doc):
+                        errors.append("Visual PDF page count does not match its mapping")
         except ImportError:
-            warnings.append("Cannot inspect visual archive: install the [inspect] extra")
+            (errors if require_visuals else warnings).append("Cannot inspect visual archive: install the [inspect] extra")
         except (OSError, ValueError, json.JSONDecodeError, RuntimeError) as exc:
             errors.append(f"Cannot validate visual PDF: {exc}")
     qa = Path(quality_report_path) if quality_report_path is not None else root / "QUALITY_REPORT.json"
@@ -194,7 +194,7 @@ def verify_export(store, export_dir: Path, *, require_visuals: bool = False,
     else:
         try:
             report = json.loads(qa.read_text(encoding="utf-8"))
-            if report.get("total_pages") != sum(len(store.pages(sid)) for sid in active):
+            if report.get("total_pages") != sum(page_counts.values()):
                 errors.append("QUALITY_REPORT page count does not match current parsed sources")
             if report.get("flagged_pages", 0):
                 warnings.append(f"{report['flagged_pages']} pages carry unresolved extraction warnings")

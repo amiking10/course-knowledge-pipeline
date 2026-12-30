@@ -27,6 +27,8 @@ In **Study**, double-click a topic or open **Search pages** and type a few Engli
 
 Search uses local SQLite full-text search and course-specific vocabulary. It opens a saved database read-only. With only a Markdown export, it checks saved file fingerprints and builds an in-memory index on first use. If the export changed, or the study revision predates those fingerprints, refresh the saved course again. No model, internet connection or original document is required.
 
+When the combined PDF and a matching page map are available, excerpts also show the mapped page in `course_original_visuals.pdf`. The saved-course refresh checks the map's source identities, order, lengths and contiguous ranges against the saved documents without opening the PDF. If the map is inconsistent, retain the previous version and restore the matching map before refreshing. The full desktop builder also checks the combined PDF page count. These checks do not establish visual fidelity.
+
 ## Study
 
 Choose a topic and a mode, copy the request to the matching Project, then record the result yourself. Use Independent only if you could solve it without help. Hint, Incorrect and Viewed schedule a retry tomorrow. Correct independent attempts on distinct days extend the interval to 2, 5, 10, 21 and 45 days. These are simple scheduling rules. No mastery probability or automatic grading is inferred. No provider is contacted.

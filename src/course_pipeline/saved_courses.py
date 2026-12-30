@@ -13,6 +13,7 @@ from pathlib import Path, PureWindowsPath
 from .core import Store, Page, hash_file
 from .exporter import export_project
 from .import_export import read_prior_export
+from .pdf_bundle import page_offsets
 from .project_instructions import write_project_instructions
 from .topic_index import make_index
 
@@ -155,6 +156,9 @@ def refresh(course):
                 if hash_file(stage / name) != hash_file(root / "check" / name):
                     raise ValueError("Index validation failed.")
             study = json.loads((stage / "STUDY_MAP.json").read_text(encoding="utf-8"))
+            visual_map = upload / "course_original_visuals.manifest.json"
+            if visual_map.is_file():
+                page_offsets(json.loads(visual_map.read_text(encoding="utf-8")), study["documents"])
             report = dict(course=course.name, parsed=0, reused=len(study["documents"]),
                           pages=sum(d["pages"] for d in study["documents"]),
                           source="saved database" if has_db else "archived Markdown",

@@ -6,6 +6,7 @@ import sqlite3
 
 from .core import Store, search_rows
 from .glossary import BY_WORD, PREFIXED, matches
+from .pdf_bundle import page_offsets
 from .prepared_retrieval import _excerpt
 from .retrieval import search_terms
 from .saved_courses import archive_identity, import_saved_text
@@ -37,6 +38,20 @@ class PageFinder:
         if self.archive is not None:
             self.archive.conn.close()
             self.archive = None
+
+    def _offsets(self):
+        # An older desk can stay open while a newer upload is being built.
+        # Never reuse its offsets with a different combined PDF.
+        pdf = self.course / "UPLOAD_TO_CHATGPT/course_original_visuals.pdf"
+        mapping = pdf.with_suffix(".manifest.json")
+        if not all("source_id" in doc for doc in self.documents.values()):
+            return {}
+        try:
+            if all(f.is_file() and f.resolve() == f for f in (pdf, mapping)):
+                return page_offsets(json.loads(mapping.read_text(encoding="utf-8")), self.documents.values())
+        except (OSError, ValueError):
+            pass  # The saved text still has original-page citations.
+        return {}
 
     @contextmanager
     def _connection(self):
@@ -73,6 +88,7 @@ class PageFinder:
             return []
         with self._connection() as conn:
             rows = search_rows(conn, terms, limit)
+        offsets = self._offsets()
         hits = []
         for row in rows:
             source = row["relative_path"]
@@ -85,6 +101,7 @@ class PageFinder:
             folded = body.casefold()
             focus = next((t for t in terms if t in folded), query)
             hits.append(dict(source=source, page=row["page_no"], excerpt=_excerpt(body, focus),
+                             merged_page=offsets[source] + row["page_no"] if source in offsets else None,
                              flags=json.loads(row["flags"])))
         return hits
 
@@ -92,6 +109,8 @@ class PageFinder:
 def citation(hit):
     lines = [f'{hit["source"]} • original page {hit["page"]}',
              "Unverified extracted text. Check formulas and figures in the original."]
+    if hit.get("merged_page"):
+        lines.insert(1, f'course_original_visuals.pdf • mapped page {hit["merged_page"]}')
     if hit["flags"]:
         lines.append("Review flags: " + ", ".join(hit["flags"]))
     return "\n".join(lines) + "\n\n" + hit["excerpt"]
