@@ -1,3 +1,11 @@
+# 0.13.0 — development update, 2026-12-30
+
+- Compact uploads retain source bundles and group index matches by page range. Use `-WithKnowledge` for the previous full layout. Review updated citation instructions before replacing Project sources.
+- Local search handles mixed Hebrew and English terms, selects excerpts around matches and shares ranking code across callers. Local timings and file sizes do not establish ChatGPT token or latency savings.
+- The Windows runner removes a redundant scan. Parse reports count reused documents and scans avoid rewriting unchanged records. Missing parser metadata or absent cached pages trigger processing.
+- Existing databases work without migration. Follow [the refresh instructions](../README.md#8-add-a-lecture-or-refresh-a-course) with the same backend. Scheduled tasks can now specify their backend. New registrations default to hybrid. Existing tasks are unchanged.
+- Production release approval remains subject to the [release checklist](RELEASE_CHECKLIST.md).
+
 # Pre-freeze repository cleanup — 2026-11-21
 
 **Target:** reliable first-time Windows onboarding for a local UNI-VERSE CLI + manual ChatGPT Projects export; not a hosted product. Freeze status: pending exact-commit CI and a clean-machine, real-course acceptance test.

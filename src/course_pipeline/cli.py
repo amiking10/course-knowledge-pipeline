@@ -55,6 +55,7 @@ def main(argv=None):
     ready=commands.add_parser('verify-export')
     ready.add_argument('export_dir',type=Path)
     ready.add_argument('--require-visuals',action='store_true')
+    ready.add_argument('--compact-upload',action='store_true',help='Expect COURSE_KNOWLEDGE.md to stay internal')
     ready.add_argument('--strict-indexes',action='store_true',help='Verify course indexes against the current SQLite source pages')
     ready.add_argument('--source-dir',type=Path)
     ready.add_argument('--quality-report',type=Path,help='Optional QA report in the INTERNAL directory')
@@ -146,16 +147,18 @@ def main(argv=None):
         if args.command=='verify-export':
             outcome=verify_export(store,args.export_dir,require_visuals=args.require_visuals,
                                   source_dir=args.source_dir, quality_report_path=args.quality_report,
-                                  strict_indexes=args.strict_indexes)
+                                  strict_indexes=args.strict_indexes, compact_upload=args.compact_upload)
         elif args.command=='scan':
             outcome=store.scan(args.source_dir)
         elif args.command=='parse':
-            root=args.source_dir.resolve();store.scan(root)
+            root = args.source_dir.resolve()
+            scan = store.scan(root)
             failures=[]; reports=[]
             pending=store.pending(args.backend)
-            total=len(pending)
+            total = len(pending)
+            reused = scan['added'] + scan['changed'] + scan['unchanged'] - total
             if args.progress:
-                print(f'[PARSE] {total} document(s) require processing; unchanged documents are reused.', file=sys.stderr,flush=True)
+                print(f'[PARSE] {total} document(s) require processing; reusing {reused} cached document(s).', file=sys.stderr,flush=True)
             for completed,source in enumerate(pending,1):
                 if args.progress:
                     print(f'[PARSE] Starting {completed}/{total}: {source["relative_path"]}', file=sys.stderr,flush=True)
@@ -186,7 +189,8 @@ def main(argv=None):
                         print(f'[PARSE {percent:3d}%] {completed}/{total} processed: {source["relative_path"]}', file=sys.stderr,flush=True)
             if args.progress and not total:
                 print('[PARSE 100%] No new or modified documents to parse.', file=sys.stderr,flush=True)
-            outcome={'parsed':len(reports),'failures':failures,'reports':reports,
+            outcome={'parsed':len(reports),'reused':reused,'scan':scan,
+                     'failures':failures,'reports':reports,
                      'backend':args.backend,'production_ready':False, 'note':'Requires verified visual/text fidelity and retrieval benchmark'}
         elif args.command=='search':
             outcome=[{'source':r['relative_path'],'page':r['page_no'],
@@ -232,7 +236,7 @@ def main(argv=None):
         args.report_file.write_text(json.dumps(outcome,ensure_ascii=False,indent=2),encoding='utf-8')
     if args.brief:
         if args.command=='parse':
-            print(f"Parsed {outcome['parsed']} document(s); {len(outcome['failures'])} failures.")
+            print(f"Parsed {outcome['parsed']} document(s), reused {outcome['reused']}, failures {len(outcome['failures'])}.")
             for issue in outcome['failures']:
                 print(f"  FAILED: {issue['source']}: {issue['error']}",file=sys.stderr)
         elif args.command=='quality-report':

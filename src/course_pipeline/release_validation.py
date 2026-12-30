@@ -14,9 +14,12 @@ from .core import PARSER_VERSION, hash_file
 def verify_export(store, export_dir: Path, *, require_visuals: bool = False,
                   source_dir: Path | None = None,
                   quality_report_path: Path | None = None,
-                  strict_indexes: bool = False) -> dict:
+                  strict_indexes: bool = False, compact_upload: bool = False) -> dict:
     root = Path(export_dir)
+    required_indexes = ("COURSE_INDEX.md",) if compact_upload else ("COURSE_INDEX.md", "COURSE_KNOWLEDGE.md")
     errors: list[str] = []
+    if compact_upload and (root / "COURSE_KNOWLEDGE.md").exists():
+        errors.append("Compact upload contains an extra COURSE_KNOWLEDGE.md")
     warnings: list[str] = []
     if not root.is_dir():
         return {"passed": False, "errors": [f"Export directory missing: {root}"],
@@ -78,7 +81,7 @@ def verify_export(store, export_dir: Path, *, require_visuals: bool = False,
             if not file.is_file() or (file.name not in permitted
                                     and not re.fullmatch(r"course_sources_\d{3}\.md", file.name)):
                 errors.append(f"File is not allowed in UPLOAD_TO_CHATGPT: {file.name}")
-        for needed in ("COURSE_INDEX.md", "COURSE_KNOWLEDGE.md"):
+        for needed in required_indexes:
             if not (root / needed).is_file():
                 errors.append(f"Missing upload-ready course file: {needed}")
     ai_study = root / "AI_RECOVERY.md"
@@ -110,8 +113,9 @@ def verify_export(store, export_dir: Path, *, require_visuals: bool = False,
         with tempfile.TemporaryDirectory(prefix="universe-verify-") as temp:
             expected = Path(temp)
             make_index(store, expected)
-            build_knowledge(store, expected)
-            for filename in ("COURSE_INDEX.md", "COURSE_KNOWLEDGE.md"):
+            if not compact_upload:
+                build_knowledge(store, expected)
+            for filename in required_indexes:
                 actual = root / filename
                 if not actual.is_file() or actual.read_bytes() != (expected / filename).read_bytes():
                     errors.append(f"Stale or foreign-course index: {filename}")
