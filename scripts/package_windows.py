@@ -16,7 +16,10 @@ def build(destination):
     app = destination / "UNI-VERSE"
     runtime = app / "runtime"
     runtime.mkdir(parents=True)
-    exclude = shutil.ignore_patterns("site-packages", "__pycache__", "*.pyc", "*.pdb", "*.exe.config")
+    # CPython's regression suite includes thousands of fixtures and test keys.
+    # Keep the runtime, ensurepip and licences while omitting the test suite.
+    exclude = shutil.ignore_patterns("site-packages", "__pycache__", "*.pyc", "*.pdb",
+                                     "*.exe.config", "test", "_test*.pyd")
     for folder in ("DLLs", "Lib", "tcl"):
         shutil.copytree(base / folder, runtime / folder, ignore=exclude)
     for filename in ("python.exe", "pythonw.exe", "LICENSE.txt"):
@@ -38,6 +41,8 @@ def build(destination):
     notes = app / "docs/RELEASE_NOTES.md"
     current = notes.read_text(encoding="utf-8").split("\n# ", 1)[0]
     notes.write_text(current.rstrip() + "\n", encoding="utf-8")
+    if (runtime / "Lib/test").exists() or any(runtime.rglob("*.pem")):
+        raise RuntimeError("Unexpected test certificates in the Python runtime.")
     return app
 
 
