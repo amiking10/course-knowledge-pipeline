@@ -77,7 +77,7 @@ This requires page 3 plus either page 4 or tutorial page 8. Recall is averaged a
 
 ## Optional single-page Hebrew OCR
 
-1. Open **Study → OCR → Set up OCR**. Confirm the one-time download of PyMuPDF into a separate `.ocr-env` and Hebrew and English Tesseract models into `data/ocr-models`. The app verifies both model hashes. Setup sends no course files.
+1. Open **Study → OCR**. First preparation or first review downloads verified Hebrew and English Tesseract models. For a repair choose **Set up OCR** to install a separate PyMuPDF engine. Setup sends no course files.
 2. Select a PDF and a flagged original page, or type a page and confirm manual review. Click **Review page**. Only this page is rendered. The worker uses the fingerprinted visual archive and page map, or a matching original bound to the database if the saved package never contained an archive. Changes to a recorded PDF stop review.
 3. Compare the saved extraction and proposal against the original. Check formulas, direction, tables and diagrams. The proposal is labelled unverified and saved separately in `INTERNAL/ocr-proposal-*.json`. It cannot change a source, the saved extraction or the upload.
 

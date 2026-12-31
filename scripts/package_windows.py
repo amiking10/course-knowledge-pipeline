@@ -104,4 +104,6 @@ print('Portable desktop started', __version__)
 
 
 if __name__ == "__main__":
-    smoke(build(ROOT / "dist"))
+    app = build(ROOT / "dist")
+    smoke(app)
+    shutil.make_archive(str(app.parent / "UNI-VERSE-Windows-x64"), "zip", app)

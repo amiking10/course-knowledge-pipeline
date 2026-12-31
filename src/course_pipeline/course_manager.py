@@ -9,6 +9,7 @@ from .core import hash_file
 from .project_updates import INSTRUCTIONS, overview, compare, confirm_uploaded, stage_files
 from .saved_courses import courses, recent_study, refresh
 from .study_window import tree, bar, button
+from .course_updates import connect, disconnect, linked, publish_link
 
 
 class Manager:
@@ -30,6 +31,7 @@ class Manager:
         self.study = button(row, "Study selected course", self.open_study)
         self.refresh = button(row, "Refresh saved text", lambda: self.check(True))
         self.check_files = button(row, "Check Project updates", self.check)
+        self.link = button(row, "Linked folder…", self.link_folder)
         self.status = tk.StringVar(master=w)
         ttk.Label(box, textvariable=self.status, wraplength=650, foreground="#14536a").pack(fill="x", pady=4)
         self.files = tree(box, {"Action": 150, "Source or setting": 395}, height=6)
@@ -37,14 +39,14 @@ class Manager:
         self.stage = button(row, "Prepare update folder", self.prepare)
         self.instructions = button(row, "Copy instructions", self.copy)
         self.confirm = button(row, "Record as uploaded", self.record)
-        ttk.Label(box, text="Local comparison only. No automatic upload or removal. "
-                  "Paste instructions in Project settings and retain personal preferences.",
+        ttk.Label(box, text="For a private ChatGPT Project, link a dedicated Google Drive folder once "
+                  "or upload prepared files manually. Paste instructions into Project settings and keep personal preferences.",
                   wraplength=650).pack(fill="x", pady=5)
         self.paths = []
         if batch is not None:
             ready, errors = batch
             self.errors = dict(errors)
-            self.load(sorted([*ready, *errors]), f"{len(ready)} ready  /  {len(errors)} skipped  /  0 parsed")
+            self.load(sorted([*ready, *errors]), f"{len(ready)} saved  /  {len(errors)} skipped")
         elif folder and folder.is_dir():
             self.open_folder(folder)
         else:
@@ -111,6 +113,7 @@ class Manager:
         self.grid.state(["disabled"] if self.busy else ["!disabled"])
         for key, active in [(self.browse, True), (self.refresh, selected),
                             (self.study, selected), (self.check_files, selected),
+                            (self.link, selected and hasattr(self.app, "data")),
                             (self.stage, self.plan and self.plan.upload),
                             (self.instructions, self.plan),
                             (self.confirm, self.plan and self.plan.changes)]:
@@ -160,6 +163,40 @@ class Manager:
         self.close()
         self.app.desk(course, revision)
 
+    def link_folder(self):
+        data, course = self.app.data, self.selected()
+        try:
+            if linked(data, course):
+                if messagebox.askyesno("Stop linked copies?",
+                        f"Disconnect {course.name}? Existing files will stay in the linked folder.",
+                        parent=self.win, default="no"):
+                    disconnect(data, course)
+                    self.status.set("Disconnected. Existing copies remain in the previous folder.")
+                return
+            selected = filedialog.askdirectory(parent=self.win, mustexist=True,
+                title=f"Choose an empty Google Drive folder only for {course.name}")
+            if not selected:
+                return
+            from pathlib import Path
+            folder = Path(selected)
+            if not messagebox.askyesno("Enable automatic copies?",
+                    f"Copy the verified Project sources for {course.name}, including any original PDF archive, "
+                    f"into {folder} now and on future updates? Your sync provider may upload them. "
+                    "Use a private folder and only share materials you have permission to share. "
+                    "Private notes, progress and instructions stay local.",
+                    parent=self.win, default="no"):
+                return
+            def work():
+                return connect(data, course, folder), compare(course)
+            def complete(result):
+                count, plan = result
+                self.status.set(f"{count} sources copied. In your private ChatGPT Project, add this "
+                    "Google Drive folder under Add sources. Copy instructions to Project settings once.")
+                self.plan = plan
+            self.run("Copying verified Project sources…", work, complete)
+        except (OSError, ValueError) as exc:
+            self.status.set(str(exc))
+
     def check(self, rebuild=False):
         course = self.selected()
 
@@ -168,7 +205,10 @@ class Manager:
                 refresh(course)
             if not (course / "UPLOAD_TO_CHATGPT").is_dir():
                 return None
-            return compare(course)
+            plan = compare(course)
+            if rebuild and hasattr(self.app, "data"):
+                publish_link(self.app.data, plan)
+            return plan
 
         def checked(plan):
             if plan is None:

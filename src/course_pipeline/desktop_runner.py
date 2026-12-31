@@ -155,6 +155,8 @@ def prepare(source, course, *, cache_only=False, backend="hybrid"):
                                  strict_indexes=True, compact_upload=True)
             if not gate["passed"]:
                 raise ValueError("Verification failed. " + " ".join(gate["errors"][:2]))
+        from . import __version__
+        gate["universe_version"] = __version__
         gate["project_package"] = capture(upload, work)
         (work / "verification.json").write_text(json.dumps(gate, indent=2), encoding="utf-8")
         publish(stage, course, candidate=candidate, identity=identity)

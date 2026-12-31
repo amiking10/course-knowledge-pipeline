@@ -1,3 +1,11 @@
+# 1.0.0rc2 — updates for the app and saved courses
+
+Open **Updates** for the installed version, course refresh results and outstanding Project checks. **Project setup** connects a dedicated folder or prepares a manual handoff. All seven study modes and the current study guide travel in COURSE_INDEX.md. **Study → Advanced** adds semantic search, formula recovery and PDF audit. OCR models download automatically with first processing.
+
+## Publishing a stable build
+
+Keep the version in pyproject.toml and src/course_pipeline/__init__.py identical. Update the catalogue in learner.MODES or project_instructions.study_guide when adding study activities. Run the tests. A maintainer can publish a reviewed commit by pushing its matching stable vMAJOR.MINOR.PATCH tag. The Windows workflow tests the tag, runtime, archive, OCR and synthetic course before creating a GitHub release. Only stable release assets go to installed clients. Branch pushes and release candidates do not roll out.
+
 # 1.0.0rc1 — portable Windows desktop candidate
 
 The following milestones are grouped in one candidate. They are not separate release tags.

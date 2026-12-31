@@ -13,13 +13,14 @@ import traceback
 from contextlib import closing
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
+HOME = ROOT.parent.parent if ROOT.parent.name == ".releases" else ROOT
+DATA = HOME / "data"
 ENGINE = ROOT / ".venv" / "Scripts" / "python.exe"
 LOG = DATA / "desktop.log"
 PAPER, INK, MUTED, TEAL = "#f5f7f9", "#132d3f", "#476174", "#006e60"
 
 
-def destination(source, root=ROOT):
+def destination(source, root=HOME):
     source, root = Path(source).resolve(), Path(root).resolve()
     if not source.is_dir() or source.is_relative_to(root) or root.is_relative_to(source):
         raise ValueError("Choose a folder outside UNI-VERSE. Keep your original course files separate.")
@@ -104,12 +105,28 @@ def start_worker(source, cache_only, repair, queue):
                     run([ENGINE, "-I", "-m", "pytest", "-q", "tests/test_docling_smoke.py"],
                         "Parser setup failed. Check your internet connection and try installation again.")
                     marker.unlink(missing_ok=True)
+            warning = ""
+            if not cache_only:
+                try:
+                    from course_pipeline.local_ocr import models
+                    send(6, "Checking English and Hebrew OCR models")
+                    models(ROOT / "data/ocr-models", download=True)
+                except Exception as exc:
+                    log.write(f"Optional OCR unavailable: {exc}\n")
+                    warning = "OCR models unavailable. Retry with Study → OCR → Set up OCR."
             if course:
                 args = [ENGINE, "-I", "-u", "-m", "course_pipeline.desktop_runner", source, course]
                 if cache_only:
                     args.append("--cache-only")
                 run(args, "Course preparation stopped. Review the log before retrying.")
-            queue.put(("done", course, ""))
+                try:
+                    from course_pipeline.course_updates import linked, publish_link
+                    from course_pipeline.project_updates import compare
+                    if linked(DATA, course):
+                        publish_link(DATA, compare(course))
+                except Exception as exc:
+                    warning += f" Linked folder needs attention: {exc}"
+            queue.put(("done", course, warning))
     except Exception as exc:
         try:
             with LOG.open("a", encoding="utf-8") as log:
@@ -124,6 +141,7 @@ class Window:
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
         self.root, self.dialog, self.alert = root, filedialog, messagebox
+        self.data = DATA
         self.queue = Queue()
         self.busy = False
         self.result = self.source = None
@@ -173,7 +191,7 @@ class Window:
         strip = tk.Frame(box, bg=PAPER)
         strip.grid(row=9, column=0, sticky="ew", pady=7)
         self.outputs = []
-        for title, key in [("Quality report", "report"), ("Open upload folder", "folder"),
+        for title, key in [("Project setup", "setup"), ("Quality report", "report"), ("Open upload folder", "folder"),
                            ("Copy instructions", "copy")]:
             b = button(strip, title, lambda k=key: self.open_result(k))
             b.pack(side="left", padx=(0, 8))
@@ -189,10 +207,95 @@ class Window:
         self.study.pack(side="left", padx=(8, 0))
         self.refresh = button(bottom, "Refresh saved courses", self.refresh_saved)
         self.refresh.pack(side="left", padx=(8, 0))
+        self.update_button = button(box, "Updates", self.updates)
+        self.update_button.grid(row=12, column=0, sticky="e", pady=(6, 0))
+        self.version_label = label(12, "Checking for updates…", 9, MUTED)
+        self.version_label.grid_configure(sticky="w")
+        self.version_label.configure(wraplength=460)
+        self.update_detail = "Checking saved courses…"
+        self.checking = False
         self.controls()
 
+    def startup(self):
+        self.check_version()
+        if DATA.is_dir():
+            self.maintain()
+        else:
+            self.update_detail = "No saved courses yet. Prepare a course, then choose Project setup."
+
+    def check_version(self):
+        if self.checking:
+            return
+        from course_pipeline import __version__, app_updates
+        self.checking = True
+        output = Queue()
+
+        def worker():
+            try:
+                output.put(app_updates.check(HOME))
+            except Exception as exc:
+                output.put(f"Could not update. {str(exc)[:100]}")
+
+        def poll():
+            try:
+                msg = output.get_nowait()
+            except Empty:
+                self.root.after(150, poll)
+                return
+            self.checking = False
+            self.version_label.config(text=f"UNI-VERSE {__version__}   /   {msg}")
+        threading.Thread(target=worker, daemon=True).start()
+        poll()
+
+    def maintain(self):
+        from course_pipeline.course_updates import maintain
+        self.busy = True
+        self.controls()
+        def worker():
+            try:
+                result = maintain(DATA, lambda msg: self.queue.put(("progress", None, msg)))
+                self.queue.put(("maintained", result, ""))
+            except Exception as exc:
+                self.queue.put(("error", 0, str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+        self.root.after(120, self.poll)
+
+    def updates(self):
+        import tkinter as tk
+        w = tk.Toplevel(self.root)
+        w.title("UNI-VERSE  |  Updates")
+        w.transient(self.root)
+        w.grab_set()
+        tk.Label(w, text=self.version_label["text"] + "\n\n" + self.update_detail,
+                 wraplength=510, justify="left", padx=18, pady=12).pack(anchor="w")
+        tk.Label(w, wraplength=510, justify="left", padx=18, text=(
+            "Portable editions download stable GitHub releases on launch. Restart to apply. "
+            "Saved courses refresh locally. Use My courses to link a dedicated Drive folder "
+            "or to review Project settings. Folder copies do not confirm a ChatGPT upload.")).pack()
+        def retry():
+            w.destroy()
+            self.check_version()
+            self.maintain()
+        tk.Button(w, text="Check app and all courses", command=retry).pack(pady=12)
+        flag = HOME / ".releases/paused"
+        def toggle():
+            try:
+                if flag.parent.resolve() != flag.parent:
+                    raise ValueError("Use an unlinked application folder.")
+                if flag.exists():
+                    flag.unlink()
+                else:
+                    flag.parent.mkdir(exist_ok=True)
+                    flag.touch()
+                w.destroy()
+                self.check_version()
+            except (OSError, ValueError) as exc:
+                self.alert.showerror("Update settings", str(exc), parent=w)
+        tk.Button(w, text="Resume updates on restart" if flag.exists() else
+                  "Pause and use original version on restart", command=toggle).pack(pady=(0, 14))
+
     def refresh_saved(self):
-        value = self.dialog.askdirectory(title="Select the previous UNI-VERSE folder or data/courses", mustexist=True)
+        value = self.dialog.askdirectory(title="Choose saved courses to refresh now and on future upgrades", mustexist=True)
         if not value:
             return
         # Results and upload actions from a different course must not stay active.
@@ -211,14 +314,30 @@ class Window:
     def refresh_worker(self, folder):
         try:
             from course_pipeline.saved_courses import refresh_all
+            from course_pipeline.course_updates import remember, linked, publish_link
+            from course_pipeline.project_updates import compare
             ready, errors = refresh_all(folder, lambda msg: self.queue.put(("progress", None, msg)))
+            remember(DATA, ready)
+            for course in list(ready):
+                try:
+                    if linked(DATA, course):
+                        publish_link(DATA, compare(course))
+                except Exception as exc:
+                    errors[course] = str(exc)
+                    del ready[course]
             self.queue.put(("refreshed", ready, errors))
         except Exception as exc:
             self.queue.put(("error", 0, str(exc)))
 
     def open_manager(self):
         from course_pipeline.course_manager import Manager
-        return Manager(self, folder=DATA / "courses", batch=self.refreshed)
+        from course_pipeline.course_updates import library
+        try:
+            saved = library(DATA)
+        except (OSError, ValueError, TypeError) as exc:
+            self.alert.showerror("Could not read saved locations", str(exc))
+            saved = []
+        return Manager(self, folder=DATA / "courses", batch=(saved, {}) if saved else None)
 
     def show_saved(self, courses, errors):
         from course_pipeline.course_manager import Manager
@@ -249,7 +368,7 @@ class Window:
             self.alert.showinfo("Saved course", str(exc))
 
     def controls(self):
-        for b in [self.choose, self.repair, self.cache, self.study, self.refresh, self.manager]:
+        for b in [self.choose, self.repair, self.cache, self.study, self.refresh, self.manager, self.update_button]:
             b.configure(state="disabled" if self.busy else "normal")
         self.go.configure(state="normal" if self.source and not self.busy else "disabled")
         for b in self.outputs:
@@ -288,6 +407,7 @@ class Window:
                 self.alert.showinfo("Cannot use saved text", str(exc))
                 return
         self.busy, self.result = True, None
+        self.refreshed = None
         self.controls()
         self.caption.config(text="After verification")
         self.bar.config(mode="indeterminate")
@@ -309,7 +429,13 @@ class Window:
                 self.busy = False
                 self.bar.stop()
                 self.bar.config(mode="determinate", value=0 if kind == "error" else 100)
-                if kind == "refreshed":
+                if kind == "maintained":
+                    updated, copied, review, errors = value
+                    summary = (f"{updated} courses upgraded   /   {copied} linked files updated   /   "
+                               f"{len(review)} Projects to review   /   {len(errors)} issues")
+                    self.update_detail = "\n".join([summary, *review, *(f"{c.name} — {e}" for c,e in errors.items())])
+                    self.status.config(text=summary + ". See Updates for details.", fg="#a22b24" if errors else TEAL)
+                elif kind == "refreshed":
                     self.refreshed = (value, msg) if value else None
                     self.status.config(text=f"{len(value)} ready   /   {len(msg)} skipped   /   0 parsed",
                                        fg="#a22b24" if msg else TEAL)
@@ -320,9 +446,11 @@ class Window:
                 elif value:
                     self.result = value
                     self.saved.set(True)
-                    self.caption.config(text="Package verified. Review before uploading.", fg=TEAL)
+                    self.caption.config(text="Verified. Choose Project setup or Study.", fg=TEAL)
                 else:
                     self.status.config(text="Setup complete. Choose a course to begin.", fg=TEAL)
+                if kind == "done" and msg:
+                    self.status.config(text=msg[:280], fg="#a22b24")
                 self.controls()
                 return
         except Empty:
@@ -330,7 +458,11 @@ class Window:
 
     def open_result(self, key):
         try:
-            if key == "copy":
+            if key == "setup":
+                manager = self.open_manager()
+                manager.grid.selection_set(str(manager.paths.index(self.result)))
+                manager.check()
+            elif key == "copy":
                 data = (self.result / "INTERNAL/PROJECT_INSTRUCTIONS.md").read_text(encoding="utf-8")
                 self.root.clipboard_clear()
                 self.root.clipboard_append(data)
@@ -353,6 +485,17 @@ if __name__ == "__main__":
     import tkinter as tk
     import ctypes
     sys.path.insert(0, str(ROOT / "src"))
+    if HOME == ROOT and (ROOT / "runtime/pythonw.exe").is_file():
+        from course_pipeline.app_updates import selected
+        active = selected(HOME)
+        if active != HOME:
+            try:
+                subprocess.Popen([active / "runtime/pythonw.exe", "-I", "-X", "utf8",
+                                  active / "scripts/desktop.py"], cwd=active)
+            except OSError:
+                pass
+            else:
+                sys.exit(0)
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
     # Two independent windows must not publish to the same course at once.
     mutex = ctypes.windll.kernel32.CreateMutexW(None, False, r"Local\UNI-VERSE-Course-Builder")
@@ -360,5 +503,5 @@ if __name__ == "__main__":
         ctypes.windll.user32.MessageBoxW(None, "UNI-VERSE is already open.", "UNI-VERSE", 64)
     else:
         window = tk.Tk()
-        Window(window)
+        Window(window).startup()
         window.mainloop()

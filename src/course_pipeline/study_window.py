@@ -256,6 +256,8 @@ class Desk:
         self.map_topic()
         self.ocr = PageReview(tabs, course, revision, self.data)
         tabs.add(self.ocr, text="OCR")
+        from .advanced_study import ToolsPanel
+        tabs.add(ToolsPanel(tabs, course, revision), text="Advanced")
         self.schedule()
 
     def render_links(self):

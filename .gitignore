@@ -33,3 +33,5 @@ build/
 .coverage
 htmlcov/
 .ocr-env/
+.releases/
+.tool-*/
