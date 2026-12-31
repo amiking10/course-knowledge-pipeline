@@ -78,7 +78,8 @@ def create_review_set(store, source_root:Path, destination:Path, *,seed:int=42,
             number=int(row['page'])
             if not 1<=number<=len(document):raise ValueError('Source page out of range')
             image=f"{row['source_id']}_{number:04d}.png"
-            document[number-1].get_pixmap(matrix=pymupdf.Matrix(scale,scale),alpha=False).save(destination/image)
+            pixmap = document[number-1].get_pixmap(matrix=pymupdf.Matrix(scale,scale),alpha=False)
+            (destination/image).write_bytes(pixmap.tobytes("png"))
             row['image']=image
             parsed=store.conn.execute('SELECT body FROM pages WHERE source_id=? AND page_no=?',(row['source_id'],number)).fetchone()
             row['extracted_text']=parsed['body'] if parsed else ''

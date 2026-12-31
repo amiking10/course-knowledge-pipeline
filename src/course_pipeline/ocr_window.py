@@ -39,7 +39,8 @@ def setup():
 
 
 def run_page(course, revision, source, number, manual):
-    if not PYTHON.is_file():
+    engine = PYTHON if PYTHON.is_file() else ROOT / ".venv" / PYTHON.relative_to(ENV)
+    if not engine.is_file():
         raise ValueError("Select Set up OCR once before reviewing a page.")
     # The worker uses only the local engine and verified models.
     bootstrap = ("import runpy,sys;sys.path.insert(0,sys.argv.pop(1));"
@@ -48,7 +49,7 @@ def run_page(course, revision, source, number, manual):
     if manual:
         args.append("--manual")
     args.extend(["--", source])
-    result = json.loads(execute(PYTHON, "-c", bootstrap, *args))
+    result = json.loads(execute(engine, "-c", bootstrap, *args))
     return (f'{source} • original page {number}\n\nSaved extraction\n{result["previous"]}'
             f'\n\nUnverified OCR proposal\n{result["text"]}\n\nLocal copy\n{result["file"]}')
 
@@ -107,7 +108,13 @@ class PageReview(ttk.Frame):
         if manual and not messagebox.askyesno("Manual review", f"Mark page {number} of {src} for one OCR pass?",
                                                parent=self, default="no"):
             return
-        self.background(lambda: run_page(self.course, self.revision, src, number, manual))
+        def review_page():
+            if not PYTHON.is_file() and not (ROOT / ".venv" / PYTHON.relative_to(ENV)).is_file():
+                setup()
+            else:
+                models(DATA, download=True)
+            return run_page(self.course, self.revision, src, number, manual)
+        self.background(review_page)
 
     def background(self, action):
         output = Queue()
@@ -132,7 +139,7 @@ class PageReview(ttk.Frame):
         self.install.configure(state="disabled")
         self.result.configure(state="normal")
         self.result.delete("1.0", "end")
-        self.result.insert("1.0", "Working locally…" if action != setup else "Installing OCR tools and models…")
+        self.result.insert("1.0", "Checking local tools and downloading any missing OCR models…")
         self.result.configure(state="disabled")
         threading.Thread(target=worker, daemon=True).start()
         self.after(130, done)

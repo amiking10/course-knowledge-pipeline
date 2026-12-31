@@ -1,14 +1,28 @@
 # UNI-VERSE
 
-**Prepare course PDFs for a source-grounded ChatGPT Project.** UNI-VERSE prepares study materials locally on Windows. You keep course originals on your computer; UNI-VERSE prepares searchable, page-attributed Markdown plus a visual archive for manual upload into ChatGPT Projects.
+**Prepare course materials for a ChatGPT Project.** UNI-VERSE builds searchable, page-attributed text, a study guide and a PDF archive on Windows. Use the local study desk or connect a course to a private Project.
 
-**Status** — 1.0.0rc1 desktop release candidate. Independent onboarding and live Project validation are pending. Parsing mathematics, complex figures, tables and Hebrew/English layout is not guaranteed correct. Upload only materials you have permission to share. Nothing uploads itself.
+**Status** — 1.0.0rc2 desktop release candidate. Live Project validation is pending. Review formulas, figures, tables and mixed Hebrew/English text. Share only materials you have permission to share.
+
+## Set up once per course
+
+1. Extract the Windows ZIP into a short writable path. Open **START_UNIVERSE.cmd**, choose your course folder and click **Prepare or update course**. Internet access is needed for the first parser and OCR model downloads. Check the quality report.
+2. Choose **Project setup**. To keep a folder current, choose **Linked folder…** and select a separate empty Google Drive for desktop folder for this course. Confirm copying the public sources, including the PDF archive. The sync provider can upload those files. Never link the program folder or INTERNAL.
+3. In a private ChatGPT Project, choose **Add sources → Google Drive** and add that folder link. Allow access if prompted. Alternatively, upload the contents of **Prepare update folder** manually. Check for duplicate older sources before relying on the new files.
+4. Choose **Copy instructions** and paste into **Project settings**, preserving any personal preferences. Try asking for a study plan with sources or a practice question. ChatGPT can access linked content on demand. [OpenAI's Project guide](https://help.openai.com/en/articles/10169521-projects-in-chatgpt) explains why linked Drive content is not synced in advance. Confirm that ChatGPT sees the expected guide version in COURSE_INDEX.md.
+5. Open **Study** for bilingual search, practice, the topic map, exam planning, progress and OCR. **Advanced** downloads dependencies on first use. Semantic search runs locally. Gemini audit and formula recovery require original PDFs, an API key and confirmation before sending up to three selected pages. Charges may apply. Review the private results before using them.
+
+## Automatic updates
+
+The portable app checks GitHub Releases at launch. A newer stable Windows release is checked against the asset digest, unpacked separately and tested before activation on the next launch. No course paths or content are sent to GitHub. Choose **Updates** to retry, pause updates or return to the original installation. To recover if startup fails, create an empty file named `.releases/paused` in the original installation. Keep starting the original launcher. The shared data folder stays in place.
+
+Each version refreshes the saved study maps, course indexes and proposed instructions once, using saved text. Existing course uploads, notes, history and manual confirmations remain intact. **Refresh saved courses** also remembers earlier locations for future upgrades. Keep the old folders in place. Recheck Project settings when prompted. The app cannot read or overwrite them. Linked folders receive verified changes on launch and after course preparation. External edits and removals require review. Choose **Linked folder…** again to disconnect without deleting any files. Files in a Drive folder are not proof that ChatGPT has read them.
 
 ## Get the Windows x64 app
 
-If you already extracted the portable ZIP, double-click **START_UNIVERSE.cmd**. The included runtime opens saved courses without installing Python. First-time processing of new materials and optional OCR setup require separate downloads.
+If you already extracted the portable ZIP, double-click **START_UNIVERSE.cmd**. The included runtime opens saved courses without installing Python. After a stable release, get **UNI-VERSE-Windows-x64.zip** from [Releases](https://github.com/amiking10/course-knowledge-pipeline/releases).
 
-For a new download, sign in to GitHub and open [Portable Windows desktop](https://github.com/amiking10/course-knowledge-pipeline/actions/workflows/windows-portable.yml). Choose a successful run for the version you want and download **UNI-VERSE-Windows-x64** under **Artifacts**. Each build is retained for 30 days. Use **Extract All** into a new, writable folder. The repository's **Code → Download ZIP** contains source files and needs Python.
+For preview builds, sign in to GitHub and open [Portable Windows desktop](https://github.com/amiking10/course-knowledge-pipeline/actions/workflows/windows-portable.yml). Choose a successful run and download **UNI-VERSE-Windows-x64** under **Artifacts**. Extract the enclosed app ZIP too. Artifacts are retained for 30 days. **Code → Download ZIP** contains source files and needs Python.
 
 ## Already processed courses?
 

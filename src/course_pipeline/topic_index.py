@@ -108,7 +108,8 @@ def make_index(store: Store, dest: Path, terms: dict[str,list[str]]|None=None) -
                                            'source_id':source['source_id'],'matched':matched})
     dest=Path(dest);dest.mkdir(parents=True,exist_ok=True)
     (dest/'COURSE_INDEX.json').write_text(json.dumps(entries,ensure_ascii=False,indent=2),encoding='utf-8')
-    lines=['# Course topic navigation (evidence-matched, not AI verified)', '',
+    from .project_instructions import study_guide
+    lines=['# Course topic navigation (evidence-matched, not AI verified)', '', study_guide(),
            'This index lists explicit term occurrences; it does not assert conceptual completeness.', '']
     for topic,hits in entries.items():
         lines.extend([f'## {topic}', ''])

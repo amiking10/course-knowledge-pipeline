@@ -17,6 +17,7 @@ from .pdf_bundle import page_offsets
 from .project_instructions import write_project_instructions
 from .project_updates import capture
 from .topic_index import make_index
+from . import __version__
 
 
 def courses(folder):
@@ -160,7 +161,7 @@ def refresh(course):
             visual_map = upload / "course_original_visuals.manifest.json"
             if visual_map.is_file():
                 page_offsets(json.loads(visual_map.read_text(encoding="utf-8")), study["documents"])
-            report = dict(course=course.name, parsed=0, reused=len(study["documents"]),
+            report = dict(universe_version=__version__, course=course.name, parsed=0, reused=len(study["documents"]),
                           pages=sum(d["pages"] for d in study["documents"]),
                           source="saved database" if has_db else "archived Markdown",
                           original_files_checked=False, index_reproduced=True,
